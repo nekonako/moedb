@@ -2,20 +2,22 @@ pub mod adapters;
 pub mod capabilities;
 pub mod connection;
 pub mod connector;
+pub mod data_viewer;
 pub mod driver;
 pub mod manager;
-pub mod sql;
-pub mod value;
 pub mod metadata;
+pub mod sql;
+pub mod table;
+pub mod table_reader;
+pub mod value;
 
 pub use capabilities::Capabilities;
 pub use connection::Connection;
 pub use connector::Connector;
-pub use driver::{create_connector, DatabaseDriver};
+pub use data_viewer::DataViewerState;
+pub use driver::create_connector;
 pub use manager::ConnectionManager;
-pub use metadata::{
-    MetadataProvider,
-    Relation,
-    RelationKind,
-    Schema,
-};
+pub use metadata::{MetadataProvider, Relation, RelationKind, Schema};
+pub use sql::QueryResult;
+pub use table::TableRef;
+pub use table_reader::TableReader;

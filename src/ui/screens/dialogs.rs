@@ -1,20 +1,16 @@
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Clear, Paragraph},
-    Frame,
 };
 
-use crate::app::{ConnectionEditor, EditorMode};
+use crate::connections::{ConnectionEditor, EditorMode};
 
 use super::super::theme::*;
 
-fn centered_rect(
-    width: u16,
-    height: u16,
-    area: Rect,
-) -> Rect {
+fn centered_rect(width: u16, height: u16, area: Rect) -> Rect {
     let vertical = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -62,11 +58,7 @@ pub fn render_editor(
 
     let border = Block::default()
         .title(title)
-        .title_style(
-            Style::default()
-                .fg(ACCENT)
-                .add_modifier(Modifier::BOLD),
-        )
+        .title_style(Style::default().fg(ACCENT).add_modifier(Modifier::BOLD))
         .borders(Borders::ALL)
         .border_style(Style::default().fg(ACCENT))
         .style(Style::default().bg(BG));
@@ -87,21 +79,14 @@ pub fn render_editor(
         };
 
         let line = Line::from(vec![
-            Span::styled(
-                format!(" {:<12}", label),
-                Style::default().fg(MUTED),
-            ),
+            Span::styled(format!(" {:<12}", label), Style::default().fg(MUTED)),
             Span::styled(
                 if selected { "› " } else { "  " },
                 Style::default().fg(ACCENT),
             ),
             Span::styled(
                 value,
-                Style::default().fg(if selected {
-                    ACCENT
-                } else {
-                    FG
-                }),
+                Style::default().fg(if selected { ACCENT } else { FG }),
             ),
             if selected {
                 Span::styled("█", Style::default().fg(ACCENT))
@@ -114,10 +99,7 @@ pub fn render_editor(
         rows.push(Line::from(""));
     }
 
-    frame.render_widget(
-        Paragraph::new(rows),
-        layout[1],
-    );
+    frame.render_widget(Paragraph::new(rows), layout[1]);
 
     let actions = Paragraph::new(Line::from(vec![
         Span::styled(
@@ -135,26 +117,19 @@ pub fn render_editor(
 
     frame.render_widget(actions, layout[2]);
 
-    let message = notice.unwrap_or(
-        "Tab / ↑↓ Navigate fields   Enter Next field",
-    );
+    let message = notice.unwrap_or("Tab / ↑↓ Navigate fields   Enter Next field");
 
     frame.render_widget(
-        Paragraph::new(message)
-            .style(Style::default().fg(if notice.is_some() {
-                DANGER
-            } else {
-                MUTED
-            })),
+        Paragraph::new(message).style(Style::default().fg(if notice.is_some() {
+            DANGER
+        } else {
+            MUTED
+        })),
         layout[3],
     );
 }
 
-pub fn render_delete_confirmation(
-    frame: &mut Frame,
-    area: Rect,
-    name: &str,
-) {
+pub fn render_delete_confirmation(frame: &mut Frame, area: Rect, name: &str) {
     let popup = centered_rect(48, 7, area);
 
     frame.render_widget(Clear, popup);

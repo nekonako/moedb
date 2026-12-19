@@ -1,9 +1,6 @@
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use crate::app::Dialog;
-use crate::app::{App, AppState, Focus, Screen};
-use crate::ui::tree::LoadState;
-use crossterm::event::KeyModifiers;
+use crate::app::{App, AppState, Dialog, Focus, Screen};
 
 pub fn handle_event(app: &mut App, key: KeyEvent) {
     // Search mode captures keyboard input.
@@ -31,6 +28,16 @@ pub fn handle_event(app: &mut App, key: KeyEvent) {
         }
 
         Dialog::None => {}
+    }
+
+    // Handle query execution before forwarding keys to the editor.
+    if app.screen == Screen::Workspace
+        && app.focus == Focus::Query
+        && key.code == KeyCode::Enter
+        && key.modifiers.contains(KeyModifiers::CONTROL)
+    {
+        app.execute_query();
+        return;
     }
 
     if app.screen == Screen::Workspace && app.focus == Focus::Query {
@@ -87,6 +94,10 @@ fn handle_connections(app: &mut App, key: KeyEvent) {
 }
 
 fn handle_workspace(app: &mut App, key: KeyEvent) {
+    if app.focus == Focus::Data && handle_data_viewer(app, key) {
+        return;
+    }
+
     match key.code {
         KeyCode::Tab => {
             app.focus = match app.focus {
@@ -111,25 +122,24 @@ fn handle_workspace(app: &mut App, key: KeyEvent) {
         }
 
         KeyCode::Up | KeyCode::Char('k') => match app.focus {
-            Focus::Explorer => {
-                app.explorer.move_selection(-1);
-            }
+            Focus::Explorer => app.explorer.move_selection(-1),
             Focus::Data => {
-                app.selected_row = app.selected_row.saturating_sub(1);
+                app.data_viewer.selected_row = app.data_viewer.selected_row.saturating_sub(1);
             }
-            Focus::Connections => {}
-            Focus::Query => {}
+            Focus::Connections | Focus::Query => {}
         },
 
         KeyCode::Down | KeyCode::Char('j') => match app.focus {
-            Focus::Explorer => {
-                app.explorer.move_selection(1);
-            }
+            Focus::Explorer => app.explorer.move_selection(1),
             Focus::Data => {
-                app.selected_row = (app.selected_row + 1).min(4);
+                if let Some(result) = &app.data_viewer.result {
+                    if !result.rows.is_empty() {
+                        app.data_viewer.selected_row =
+                            (app.data_viewer.selected_row + 1).min(result.rows.len() - 1);
+                    }
+                }
             }
-            Focus::Connections => {}
-            Focus::Query => {}
+            Focus::Connections | Focus::Query => {}
         },
 
         KeyCode::Char(' ') if app.focus == Focus::Explorer => {
@@ -141,15 +151,10 @@ fn handle_workspace(app: &mut App, key: KeyEvent) {
         }
 
         KeyCode::Enter if app.focus == Focus::Explorer => {
-            if let Some(name) = app.explorer.open_selected() {
-                app.selected_table = match name.as_str() {
-                    "posts" => 1,
-                    "comments" => 2,
-                    _ => 0,
-                };
-
-                app.selected_row = 0;
+            if let Some(table) = app.explorer.selected_table_ref() {
+                app.data_viewer.select_table(table);
                 app.focus = Focus::Data;
+                app.load_table_data();
             } else {
                 expand_selected(app);
             }
@@ -178,23 +183,10 @@ fn handle_search(app: &mut App, key: KeyEvent) {
         KeyCode::Esc | KeyCode::Enter => {
             app.explorer.end_search();
         }
-
-        KeyCode::Backspace => {
-            app.explorer.pop_search();
-        }
-
-        KeyCode::Char(character) => {
-            app.explorer.push_search(character);
-        }
-
-        KeyCode::Up => {
-            app.explorer.move_selection(-1);
-        }
-
-        KeyCode::Down => {
-            app.explorer.move_selection(1);
-        }
-
+        KeyCode::Backspace => app.explorer.pop_search(),
+        KeyCode::Char(character) => app.explorer.push_search(character),
+        KeyCode::Up => app.explorer.move_selection(-1),
+        KeyCode::Down => app.explorer.move_selection(1),
         _ => {}
     }
 }
@@ -212,7 +204,8 @@ fn handle_editor(app: &mut App, key: KeyEvent) {
         }
 
         KeyCode::Tab | KeyCode::Down => {
-            app.editor.selected_field = (app.editor.selected_field + 1) % 7;
+            let field_count = app.editor.fields().len();
+            app.editor.selected_field = (app.editor.selected_field + 1) % field_count;
         }
 
         KeyCode::BackTab | KeyCode::Up => {
@@ -220,7 +213,7 @@ fn handle_editor(app: &mut App, key: KeyEvent) {
         }
 
         KeyCode::Enter => {
-            if app.editor.selected_field < 6 {
+            if app.editor.selected_field + 1 < app.editor.fields().len() {
                 app.editor.selected_field += 1;
             } else {
                 app.save_editor();
@@ -248,23 +241,10 @@ fn handle_query_editor(app: &mut App, key: KeyEvent) {
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     let alt = key.modifiers.contains(KeyModifiers::ALT);
 
-    if ctrl && key.code == KeyCode::Enter {
-        app.notice = Some("Query execution is not implemented yet".into());
-        return;
-    }
-
     match key.code {
-        KeyCode::Esc => {
-            app.focus = Focus::Explorer;
-        }
-
-        KeyCode::Tab => {
-            app.focus = Focus::Data;
-        }
-
-        KeyCode::BackTab => {
-            app.focus = Focus::Explorer;
-        }
+        KeyCode::Esc => app.focus = Focus::Explorer,
+        KeyCode::Tab => app.focus = Focus::Data,
+        KeyCode::BackTab => app.focus = Focus::Explorer,
 
         KeyCode::Left => app.query.move_left(),
         KeyCode::Right => app.query.move_right(),
@@ -278,7 +258,9 @@ fn handle_query_editor(app: &mut App, key: KeyEvent) {
         KeyCode::Delete => app.query.delete(),
 
         KeyCode::Enter => app.query.insert_newline(),
-
+        KeyCode::Char('e') if ctrl => {
+            app.execute_query();
+        }
         KeyCode::Char(ch) if !ctrl && !alt => {
             app.query.insert_char(ch);
         }
@@ -290,5 +272,53 @@ fn handle_query_editor(app: &mut App, key: KeyEvent) {
 fn expand_selected(app: &mut App) {
     if let Err(error) = app.expand_selected_node() {
         app.notice = Some(format!("Metadata loading failed: {error}"));
+    }
+}
+
+fn handle_data_viewer(app: &mut App, key: KeyEvent) -> bool {
+    match key.code {
+        KeyCode::Up => {
+            app.data_viewer.move_up();
+            true
+        }
+        KeyCode::Down => {
+            app.data_viewer.move_down();
+            true
+        }
+        KeyCode::Left => {
+            app.data_viewer.move_left();
+            true
+        }
+        KeyCode::Right => {
+            app.data_viewer.move_right();
+            true
+        }
+        KeyCode::Home => {
+            app.data_viewer.first_row();
+            true
+        }
+        KeyCode::End => {
+            app.data_viewer.last_row();
+            true
+        }
+        KeyCode::PageUp => {
+            if app.data_viewer.previous_page() {
+                app.load_table_data();
+            }
+            true
+        }
+        KeyCode::PageDown => {
+            if app.data_viewer.next_page() {
+                app.load_table_data();
+            }
+            true
+        }
+        KeyCode::Char('r') => {
+            if app.data_viewer.table.is_some() {
+                app.load_table_data();
+            }
+            true
+        }
+        _ => false,
     }
 }

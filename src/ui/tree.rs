@@ -1,4 +1,4 @@
-use crate::database::metadata::{Column, Relation, RelationKind, Schema};
+use crate::database::{TableRef, metadata::{Column, Relation, RelationKind, Schema}};
 use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +65,8 @@ pub struct TreeNode {
     pub expanded: bool,
     pub children: Vec<TreeNode>,
     pub load_state: LoadState,
+
+    pub column: Option<Column>,
 }
 
 impl TreeNode {
@@ -80,6 +82,7 @@ impl TreeNode {
             expanded,
             children,
             load_state: LoadState::Loaded,
+            column: None,
         }
     }
 
@@ -90,6 +93,7 @@ impl TreeNode {
             expanded: false,
             children: vec![],
             load_state: LoadState::Unloaded,
+            column: None,
         }
     }
 
@@ -99,6 +103,17 @@ impl TreeNode {
 
     pub fn is_expandable(&self) -> bool {
         self.kind.is_expandable() && self.load_state != LoadState::Loading
+    }
+
+    pub fn column(column: Column) -> Self {
+        Self {
+            name: column.name.clone(),
+            kind: NodeKind::Column,
+            expanded: false,
+            children: Vec::new(),
+            load_state: LoadState::Loaded,
+            column: Some(column),
+        }
     }
 }
 
@@ -120,76 +135,6 @@ impl ExplorerState {
             searching: false,
             query: String::new(),
         }
-    }
-
-    pub fn mock() -> Self {
-        use NodeKind::*;
-
-        let root = TreeNode::new(
-            "postgres",
-            Database,
-            true,
-            vec![
-                TreeNode::new(
-                    "Schemas",
-                    Schema,
-                    true,
-                    vec![
-                        TreeNode::new(
-                            "public",
-                            Schema,
-                            true,
-                            vec![
-                                TreeNode::new(
-                                    "Tables",
-                                    Tables,
-                                    true,
-                                    vec![
-                                        TreeNode::leaf("users", Table),
-                                        TreeNode::leaf("posts", Table),
-                                        TreeNode::leaf("comments", Table),
-                                    ],
-                                ),
-                                TreeNode::new(
-                                    "Views",
-                                    Views,
-                                    false,
-                                    vec![
-                                        TreeNode::leaf("active_users", View),
-                                        TreeNode::leaf("published_posts", View),
-                                    ],
-                                ),
-                            ],
-                        ),
-                        TreeNode::new(
-                            "auth",
-                            Schema,
-                            false,
-                            vec![TreeNode::new(
-                                "Tables",
-                                Tables,
-                                false,
-                                vec![
-                                    TreeNode::leaf("identities", Table),
-                                    TreeNode::leaf("sessions", Table),
-                                ],
-                            )],
-                        ),
-                    ],
-                ),
-                TreeNode::new(
-                    "Extensions",
-                    Extensions,
-                    false,
-                    vec![
-                        TreeNode::leaf("uuid-ossp", Extensions),
-                        TreeNode::leaf("pgcrypto", Extensions),
-                    ],
-                ),
-            ],
-        );
-
-        Self::new(root)
     }
 
     fn node_at<'a>(root: &'a TreeNode, path: &[usize]) -> Option<&'a TreeNode> {
@@ -524,29 +469,19 @@ impl ExplorerState {
             return;
         };
 
-        if node.kind != NodeKind::Columns {
-            return;
-        }
-
-        node.children = columns
-            .into_iter()
-            .map(|column| {
-                let name = if column.primary_key {
-                    format!("🔑 {} ({})", column.name, column.data_type)
-                } else {
-                    format!("{} ({})", column.name, column.data_type)
-                };
-
-                TreeNode::leaf(name, NodeKind::Column)
-            })
-            .collect();
-
-        if node.children.is_empty() {
-            node.children
-                .push(TreeNode::leaf("No columns", NodeKind::Empty));
-        }
+        node.children = if columns.is_empty() {
+            vec![TreeNode::leaf("No columns", NodeKind::Empty)]
+        } else {
+            columns.into_iter().map(TreeNode::column).collect()
+        };
 
         node.load_state = LoadState::Loaded;
         node.expanded = true;
+    }
+
+    pub fn selected_table_ref(&self) -> Option<TableRef> {
+        let (schema, name) = self.selected_table_context()?;
+
+        Some(TableRef { schema, name })
     }
 }

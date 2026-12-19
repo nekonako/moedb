@@ -3,7 +3,10 @@ pub mod screens;
 pub mod theme;
 pub mod tree;
 
-use crate::app::{ConnectionEditor, Dialog};
+use crate::app::Dialog;
+use crate::connections::ConnectionEditor;
+use crate::database::DataViewerState;
+use crate::query_editor::QueryEditor;
 use crate::ui::tree::ExplorerState;
 use crate::{
     app::{Focus, Screen},
@@ -11,7 +14,6 @@ use crate::{
 };
 use ratatui::Frame;
 use screens::dialogs;
-use crate::app::QueryEditor;
 
 pub fn render(
     frame: &mut Frame,
@@ -22,11 +24,11 @@ pub fn render(
     explorer: &ExplorerState,
     query: &QueryEditor,
     selected_connection: usize,
-    selected_table: usize,
-    selected_row: usize,
     dialog: Dialog,
     editor: &ConnectionEditor,
     notice: Option<&str>,
+
+    data_viewer: &DataViewerState,
 ) {
     match screen {
         Screen::Connections => {
@@ -42,8 +44,7 @@ pub fn render(
                 explorer,
                 query,
                 selected_connection,
-                selected_table,
-                selected_row,
+                data_viewer,
             );
         }
     }

@@ -1,5 +1,3 @@
-use crate::database::adapters::postgres::PostgresConnector;
-
 use super::connection::Connection;
 
 pub trait Connector {

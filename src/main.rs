@@ -3,6 +3,9 @@ mod config;
 mod database;
 mod event;
 mod ui;
+mod query_editor;
+mod connections;
+mod query_execution;
 
 use crate::app::{App, Result};
 

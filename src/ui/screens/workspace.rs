@@ -1,45 +1,24 @@
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Cell, List, ListItem, ListState, Paragraph, Row, Table, TableState},
 };
 
-use crate::{app::Focus, config::Config, ui::tree::{LoadState, NodeKind}};
+use crate::{
+    app::Focus,
+    config::Config,
+    database::{DataViewerState, QueryResult},
+    ui::tree::{LoadState, TreeNode},
+};
 
 use super::super::{
     components::{footer, header, panel_block},
     theme::*,
 };
-use crate::app::QueryEditor;
+use crate::query_editor::QueryEditor;
 use crate::ui::tree::ExplorerState;
-
-const TABLES: [&str; 3] = ["users", "posts", "comments"];
-
-const USERS: [[&str; 4]; 5] = [
-    ["01901", "nekonako", "neko@example.com", "admin"],
-    ["01902", "alice", "alice@example.com", "user"],
-    ["01903", "bob", "bob@example.com", "user"],
-    ["01904", "charlie", "charlie@example.com", "editor"],
-    ["01905", "david", "david@example.com", "user"],
-];
-
-const POSTS: [[&str; 4]; 5] = [
-    ["001", "Hello World", "nekonako", "published"],
-    ["002", "Rust Tutorial", "alice", "published"],
-    ["003", "Database Design", "bob", "draft"],
-    ["004", "TUI Development", "charlie", "published"],
-    ["005", "Go Backend", "david", "draft"],
-];
-
-const COMMENTS: [[&str; 4]; 5] = [
-    ["001", "Great article", "alice", "001"],
-    ["002", "Very useful", "bob", "001"],
-    ["003", "Nice tutorial", "david", "002"],
-    ["004", "Thanks!", "alice", "003"],
-    ["005", "Interesting", "charlie", "004"],
-];
 
 pub fn render(
     frame: &mut Frame,
@@ -49,8 +28,7 @@ pub fn render(
     explorer: &ExplorerState,
     query: &QueryEditor,
     selected_connection: usize,
-    selected_table: usize,
-    selected_row: usize,
+    data_viewer: &DataViewerState,
 ) {
     let connection = connection_names
         .get(selected_connection)
@@ -93,22 +71,17 @@ pub fn render(
 
     render_query(frame, content[0], focus == Focus::Query, query);
 
-    render_data(
-        frame,
-        content[1],
-        focus == Focus::Data,
-        selected_table,
-        selected_row,
-    );
+    render_data(frame, content[1], focus == Focus::Data, data_viewer);
 
     footer(
         frame,
         layout[3],
         vec![
-            ("↑↓", "Navigate"),
-            ("Space", "Expand"),
-            ("Enter", "Open"),
-            ("/", "Search"),
+            ("↑↓", "Rows"),
+            ("←→", "Columns"),
+            ("PgUp/PgDn", "Pages"),
+            ("Home/End", "First/Last"),
+            ("r", "Refresh"),
             ("Tab", "Switch"),
             ("Ctrl+Enter", "Execute"),
             ("Esc", "Back"),
@@ -136,36 +109,26 @@ fn render_explorer(frame: &mut Frame, area: Rect, active: bool, explorer: &Explo
     fn render_node(node: &TreeNode, depth: usize) -> ListItem<'static> {
         let indent = "  ".repeat(depth);
 
-        let marker = if node.is_expandable() {
-            if node.expanded { "▾ " } else { "▸ " }
+        let indicator = if node.kind.is_expandable() {
+            match (node.load_state, node.expanded) {
+                (LoadState::Loading, _) => "…",
+                (LoadState::Unloaded, _) => "▸",
+                (_, true) => "▾",
+                (_, false) => "▸",
+            }
         } else {
-            "  "
+            " "
         };
 
         let icon = node.kind.icon();
 
-        let indicator = match node.load_state {
-            LoadState::Unloaded => "",
-            LoadState::Loading => " ...",
-            LoadState::Loaded => "",
-        };
+        let label = render_node_label(node);
 
-        let color = match node.kind {
-            NodeKind::Database => ACCENT,
-            NodeKind::Table => FG,
-            NodeKind::View => Color::Cyan,
-            NodeKind::Columns => ACCENT,
-            _ => MUTED,
-        };
+        let mut spans = vec![Span::raw(indent), Span::raw(format!("{indicator} {icon} "))];
 
-        ListItem::new(Line::from(vec![
-            Span::raw(format!("{indent}{marker}")),
-            Span::styled(format!("{icon} "), Style::default().fg(color)),
-            Span::styled(
-                format!("{}{indicator}", node.name),
-                Style::default().fg(color),
-            ),
-        ]))
+        spans.extend(label.spans);
+
+        ListItem::new(Line::from(spans))
     }
 
     let visible = explorer.visible_nodes();
@@ -209,63 +172,129 @@ fn render_explorer(frame: &mut Frame, area: Rect, active: bool, explorer: &Explo
     frame.render_stateful_widget(list, area, &mut state);
 }
 
-fn render_data(
-    frame: &mut Frame,
-    area: Rect,
-    active: bool,
-    selected_table: usize,
-    selected_row: usize,
-) {
-    let table_name = TABLES.get(selected_table).copied().unwrap_or("users");
+fn render_data(frame: &mut Frame, area: Rect, active: bool, state: &DataViewerState) {
+    let title = state
+        .table
+        .as_ref()
+        .map(|table| format!("{}.{}", table.schema, table.name))
+        .unwrap_or_else(|| "Data Viewer".to_string());
 
-    let (headers, data): ([&str; 4], &[[&str; 4]; 5]) = match selected_table {
-        1 => (["id", "title", "author", "status"], &POSTS),
-        2 => (["id", "content", "author", "post_id"], &COMMENTS),
-        _ => (["id", "username", "email", "role"], &USERS),
+    let block = panel_block(&title, active);
+
+    if state.loading {
+        let widget = Paragraph::new("Loading data...")
+            .style(Style::default().fg(MUTED))
+            .block(block);
+
+        frame.render_widget(widget, area);
+        return;
+    }
+
+    if let Some(error) = &state.error {
+        let widget = Paragraph::new(error.as_str())
+            .style(Style::default().fg(DANGER))
+            .block(block);
+
+        frame.render_widget(widget, area);
+        return;
+    }
+
+    let Some(result) = &state.result else {
+        let widget = Paragraph::new("Select a table to view its data.")
+            .style(Style::default().fg(MUTED))
+            .block(block);
+
+        frame.render_widget(widget, area);
+        return;
     };
 
-    let header = Row::new(headers.iter().map(|name| Cell::from(*name))).style(
+    if result.columns.is_empty() {
+        let widget = Paragraph::new(format!("{} rows affected", result.affected_rows))
+            .style(Style::default().fg(MUTED))
+            .block(block);
+
+        frame.render_widget(widget, area);
+        return;
+    }
+
+    if result.rows.is_empty() {
+        let widget = Paragraph::new("No rows found.")
+            .style(Style::default().fg(MUTED))
+            .block(block);
+
+        frame.render_widget(widget, area);
+        return;
+    }
+
+    let inner_width = area.width.saturating_sub(2);
+
+    let columns = visible_columns(result, state.horizontal_offset, inner_width);
+
+    if columns.is_empty() {
+        let widget = Paragraph::new("Terminal is too narrow.")
+            .style(Style::default().fg(MUTED))
+            .block(block);
+
+        frame.render_widget(widget, area);
+        return;
+    }
+
+    let first_column = columns.first().map(|(index, _)| index + 1).unwrap_or(0);
+    let last_column = columns.last().map(|(index, _)| index + 1).unwrap_or(0);
+
+    let table_title = format!(
+        "{}  ({} rows, columns {}-{}/{})",
+        title,
+        result.rows.len(),
+        first_column,
+        last_column,
+        result.columns.len(),
+    );
+
+    let header = Row::new(
+        columns
+            .iter()
+            .map(|(index, _)| Cell::from(result.columns[*index].name.as_str())),
+    )
+    .style(
         Style::default()
             .fg(ACCENT)
             .bg(PANEL)
             .add_modifier(Modifier::BOLD),
     );
 
-    let rows = data.iter().map(|record| {
-        let cells = record.iter().enumerate().map(|(i, value)| {
-            Cell::from(*value).style(Style::default().fg(match i {
-                0 => MUTED,
-                1 => FG,
-                2 => ACCENT,
-                _ => Color::Rgb(170, 155, 144),
-            }))
+    let rows = result.rows.iter().map(|record| {
+        let cells = columns.iter().map(|(index, _)| {
+            let value = record
+                .get(*index)
+                .map(|value| value.display_value())
+                .unwrap_or_default();
+
+            Cell::from(value)
         });
 
         Row::new(cells).style(Style::default().bg(BG))
     });
 
-    let fmt = &format!("public.{}  (5 rows)", table_name);
-    let table = Table::new(
-        rows,
-        [
-            Constraint::Percentage(15),
-            Constraint::Percentage(30),
-            Constraint::Percentage(35),
-            Constraint::Percentage(20),
-        ],
-    )
-    .header(header)
-    .row_highlight_style(
-        Style::default()
-            .bg(SELECTED_BG)
-            .add_modifier(Modifier::BOLD),
-    )
-    .block(panel_block(fmt, active));
+    let widths = columns
+        .iter()
+        .map(|(_, width)| Constraint::Length(*width))
+        .collect::<Vec<_>>();
 
-    let mut state = TableState::default();
-    state.select(Some(selected_row));
+    let table = Table::new(rows, widths)
+        .header(header)
+        .row_highlight_style(
+            Style::default()
+                .bg(SELECTED_BG)
+                .add_modifier(Modifier::BOLD),
+        )
+        .block(panel_block(&table_title, active));
 
-    frame.render_stateful_widget(table, area, &mut state);
+    let mut table_state = TableState::default();
+
+    table_state.select(Some(state.selected_row.min(result.rows.len() - 1)));
+
+    frame.render_stateful_widget(table, area, &mut table_state);
 }
 
 fn render_query(frame: &mut Frame, area: Rect, active: bool, query: &QueryEditor) {
@@ -313,4 +342,78 @@ fn render_query(frame: &mut Frame, area: Rect, active: bool, query: &QueryEditor
             frame.set_cursor_position((cursor_x, cursor_y));
         }
     }
+}
+
+fn render_node_label(node: &TreeNode) -> Line<'static> {
+    if let Some(column) = &node.column {
+        let mut spans = vec![
+            Span::raw(if column.primary_key { "🔑 " } else { "" }),
+            Span::raw(column.name.clone()),
+            Span::styled(
+                format!(" ({})", column.data_type),
+                Style::default().fg(MUTED),
+            ),
+        ];
+
+        spans.push(Span::styled(
+            if column.nullable {
+                " NULL"
+            } else {
+                " NOT NULL"
+            },
+            Style::default().fg(MUTED),
+        ));
+
+        Line::from(spans)
+    } else {
+        Line::from(node.name.clone())
+    }
+}
+
+fn column_width(result: &QueryResult, index: usize) -> u16 {
+    let header_width = result.columns[index].name.chars().count();
+
+    let content_width = result
+        .rows
+        .iter()
+        .map(|row| {
+            row.get(index)
+                .map(|value| value.display_value().chars().count())
+                .unwrap_or(0)
+        })
+        .max()
+        .unwrap_or(0);
+
+    header_width.max(content_width).clamp(8, 24) as u16
+}
+
+fn visible_columns(result: &QueryResult, start: usize, available_width: u16) -> Vec<(usize, u16)> {
+    let mut columns = Vec::new();
+    let mut used_width = 0u16;
+
+    for index in start..result.columns.len() {
+        let width = column_width(result, index);
+
+        // Ratatui table uses column spacing.
+        let required = width.saturating_add(1);
+
+        if !columns.is_empty() && used_width.saturating_add(required) > available_width {
+            break;
+        }
+
+        let width = if columns.is_empty() {
+            width.min(available_width.max(1))
+        } else {
+            width
+        };
+
+        used_width = used_width.saturating_add(width + 1);
+        columns.push((index, width));
+
+        if used_width >= available_width {
+            break;
+        }
+    }
+
+    columns
 }

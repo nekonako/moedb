@@ -1,4 +1,7 @@
-use std::io::{Stdout, stdout};
+use std::{
+    io::{Stdout, stdout},
+    time::Instant,
+};
 
 use crossterm::{
     execute,
@@ -8,10 +11,15 @@ use ratatui::{Terminal, backend::CrosstermBackend};
 
 use crate::{
     config::{self, Config},
-    database::{Connection, ConnectionManager, Connector, create_connector},
-    ui::tree::LoadState,
+    database::{
+        Connection, ConnectionManager, Connector, create_connector, data_viewer::DataViewerState,
+    },
+    query_editor::QueryEditor,
+    query_execution::QueryExecutionState,
+    ui::tree::{LoadState, NodeKind::Database, TreeNode},
 };
 
+use crate::connections::ConnectionEditor;
 use crate::ui::tree::ExplorerState;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -37,279 +45,10 @@ pub enum Focus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EditorMode {
-    Create,
-    Edit,
-}
-//
-// #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-// pub enum ConnectionField {
-//     Name,
-//     Driver,
-//     Host,
-//     Port,
-//     Database,
-//     Username,
-//     Password,
-// }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialog {
     None,
     Editor,
     ConfirmDelete,
-}
-
-// #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConnectionEditor {
-    pub mode: EditorMode,
-    pub original_name: Option<String>,
-
-    pub name: String,
-    pub driver: String,
-    pub host: String,
-    pub port: String,
-    pub database: String,
-    pub username: String,
-    pub password: String,
-
-    pub selected_field: usize,
-    // pub editing: bool,
-}
-
-impl ConnectionEditor {
-    pub fn new() -> Self {
-        Self {
-            mode: EditorMode::Create,
-            original_name: None,
-            name: String::new(),
-            driver: "postgres".into(),
-            host: "localhost".into(),
-            port: "5432".into(),
-            database: "postgres".into(),
-            username: "postgres".into(),
-            password: String::new(),
-            selected_field: 0,
-            // editing: false,
-        }
-    }
-
-    pub fn from_config(name: &str, db: &crate::config::Database) -> Self {
-        Self {
-            mode: EditorMode::Edit,
-            original_name: Some(name.to_string()),
-
-            name: name.to_string(),
-            driver: db.driver.clone(),
-            host: db.host.clone(),
-            port: db.port.to_string(),
-            database: db.db_name.clone(),
-            username: db.username.clone(),
-            password: db.password.clone(),
-
-            selected_field: 0,
-            // editing: false,
-        }
-    }
-
-    pub fn fields(&self) -> [&str; 7] {
-        [
-            "Name", "Driver", "Host", "Port", "Database", "Username", "Password",
-        ]
-    }
-
-    pub fn field_value(&self, index: usize) -> &str {
-        match index {
-            0 => &self.name,
-            1 => &self.driver,
-            2 => &self.host,
-            3 => &self.port,
-            4 => &self.database,
-            5 => &self.username,
-            6 => &self.password,
-            _ => "",
-        }
-    }
-
-    pub fn field_value_mut(&mut self, index: usize) -> &mut String {
-        match index {
-            0 => &mut self.name,
-            1 => &mut self.driver,
-            2 => &mut self.host,
-            3 => &mut self.port,
-            4 => &mut self.database,
-            5 => &mut self.username,
-            6 => &mut self.password,
-            _ => unreachable!(),
-        }
-    }
-
-    pub fn validate(&self) -> Result<()> {
-        if self.name.trim().is_empty() {
-            return Err("Connection name cannot be empty".into());
-        }
-
-        if self.host.trim().is_empty() {
-            return Err("Host cannot be empty".into());
-        }
-
-        if self.database.trim().is_empty() {
-            return Err("Database cannot be empty".into());
-        }
-
-        if self.username.trim().is_empty() {
-            return Err("Username cannot be empty".into());
-        }
-
-        if self.port.parse::<u16>().is_err() {
-            return Err("Port must be between 0 and 65535".into());
-        }
-
-        if self.driver != "postgres" {
-            return Err("Only PostgreSQL is supported currently".into());
-        }
-
-        Ok(())
-    }
-
-    pub fn to_config(&self) -> crate::config::Database {
-        crate::config::Database {
-            driver: self.driver.clone(),
-            host: self.host.clone(),
-            port: self.port.parse().unwrap_or(5432),
-            db_name: self.database.clone(),
-            username: self.username.clone(),
-            password: self.password.clone(),
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct QueryEditor {
-    pub lines: Vec<String>,
-    pub cursor_row: usize,
-    pub cursor_col: usize,
-}
-
-impl Default for QueryEditor {
-    fn default() -> Self {
-        Self {
-            lines: vec![String::new()],
-            cursor_row: 0,
-            cursor_col: 0,
-        }
-    }
-}
-
-impl QueryEditor {
-    fn byte_index(line: &str, col: usize) -> usize {
-        line.char_indices()
-            .nth(col)
-            .map(|(index, _)| index)
-            .unwrap_or(line.len())
-    }
-
-    pub fn insert_char(&mut self, ch: char) {
-        let line = &mut self.lines[self.cursor_row];
-        let index = Self::byte_index(line, self.cursor_col);
-
-        line.insert(index, ch);
-        self.cursor_col += 1;
-    }
-
-    pub fn insert_newline(&mut self) {
-        let line = &mut self.lines[self.cursor_row];
-        let index = Self::byte_index(line, self.cursor_col);
-
-        let remaining = line.split_off(index);
-
-        self.lines.insert(self.cursor_row + 1, remaining);
-
-        self.cursor_row += 1;
-        self.cursor_col = 0;
-    }
-
-    pub fn backspace(&mut self) {
-        if self.cursor_col > 0 {
-            let line = &mut self.lines[self.cursor_row];
-
-            let start = Self::byte_index(line, self.cursor_col - 1);
-            let end = Self::byte_index(line, self.cursor_col);
-
-            line.replace_range(start..end, "");
-            self.cursor_col -= 1;
-        } else if self.cursor_row > 0 {
-            let current = self.lines.remove(self.cursor_row);
-
-            self.cursor_row -= 1;
-            self.cursor_col = self.lines[self.cursor_row].chars().count();
-
-            self.lines[self.cursor_row].push_str(&current);
-        }
-    }
-
-    pub fn delete(&mut self) {
-        let line = &mut self.lines[self.cursor_row];
-        let length = line.chars().count();
-
-        if self.cursor_col < length {
-            let start = Self::byte_index(line, self.cursor_col);
-            let end = Self::byte_index(line, self.cursor_col + 1);
-
-            line.replace_range(start..end, "");
-        } else if self.cursor_row + 1 < self.lines.len() {
-            let next = self.lines.remove(self.cursor_row + 1);
-            self.lines[self.cursor_row].push_str(&next);
-        }
-    }
-
-    pub fn move_left(&mut self) {
-        if self.cursor_col > 0 {
-            self.cursor_col -= 1;
-        } else if self.cursor_row > 0 {
-            self.cursor_row -= 1;
-            self.cursor_col = self.lines[self.cursor_row].chars().count();
-        }
-    }
-
-    pub fn move_right(&mut self) {
-        let length = self.lines[self.cursor_row].chars().count();
-
-        if self.cursor_col < length {
-            self.cursor_col += 1;
-        } else if self.cursor_row + 1 < self.lines.len() {
-            self.cursor_row += 1;
-            self.cursor_col = 0;
-        }
-    }
-
-    pub fn move_up(&mut self) {
-        if self.cursor_row > 0 {
-            self.cursor_row -= 1;
-
-            self.cursor_col = self
-                .cursor_col
-                .min(self.lines[self.cursor_row].chars().count());
-        }
-    }
-
-    pub fn move_down(&mut self) {
-        if self.cursor_row + 1 < self.lines.len() {
-            self.cursor_row += 1;
-
-            self.cursor_col = self
-                .cursor_col
-                .min(self.lines[self.cursor_row].chars().count());
-        }
-    }
-
-    pub fn move_home(&mut self) {
-        self.cursor_col = 0;
-    }
-
-    pub fn move_end(&mut self) {
-        self.cursor_col = self.lines[self.cursor_row].chars().count();
-    }
 }
 
 pub struct App {
@@ -326,10 +65,6 @@ pub struct App {
     pub connection_names: Vec<String>,
     pub selected_connection: usize,
 
-    // Workspace
-    pub selected_table: usize,
-    pub selected_row: usize,
-
     pub explorer: ExplorerState,
 
     pub dialog: Dialog,
@@ -340,6 +75,9 @@ pub struct App {
 
     pub connection_manager: ConnectionManager,
     pub active_connection: Option<String>,
+
+    pub data_viewer: DataViewerState,
+    pub query_execution: QueryExecutionState,
 }
 
 impl App {
@@ -378,10 +116,12 @@ impl App {
             connection_names,
             selected_connection,
 
-            selected_table: 0,
-            selected_row: 0,
-
-            explorer: ExplorerState::mock(),
+            explorer: ExplorerState::new(TreeNode::new(
+                selected_connection.to_string(),
+                Database,
+                false,
+                vec![],
+            )),
 
             dialog: Dialog::None,
             editor: ConnectionEditor::new(),
@@ -391,6 +131,9 @@ impl App {
 
             connection_manager: ConnectionManager::default(),
             active_connection: None,
+
+            data_viewer: DataViewerState::default(),
+            query_execution: QueryExecutionState::default(),
         })
     }
 
@@ -425,13 +168,12 @@ impl App {
         let screen = self.screen;
         let focus = self.focus;
         let selected_connection = self.selected_connection;
-        let selected_table = self.selected_table;
-        let selected_row = self.selected_row;
         let explorer = &self.explorer;
         let dialog = self.dialog;
         let editor = &self.editor;
         let notice = self.notice.as_deref();
         let query = &self.query;
+        let data_viewer = &self.data_viewer;
 
         self.terminal.draw(|frame| {
             crate::ui::render(
@@ -443,11 +185,10 @@ impl App {
                 explorer,
                 query,
                 selected_connection,
-                selected_table,
-                selected_row,
                 dialog,
                 editor,
                 notice,
+                data_viewer,
             );
         })?;
 
@@ -482,8 +223,6 @@ impl App {
 
         self.screen = Screen::Workspace;
         self.focus = Focus::Explorer;
-        self.selected_table = 0;
-        self.selected_row = 0;
 
         self.notice = None;
 
@@ -520,7 +259,7 @@ impl App {
     }
 
     pub fn delete_connection(&mut self) {
-        let Some(name) = self.selected_connection_name() else {
+        let Some(_name) = self.selected_connection_name() else {
             return;
         };
 
@@ -745,5 +484,99 @@ impl App {
         }
 
         Ok(())
+    }
+
+    pub fn load_table_data(&mut self) {
+        let Some(table) = self.data_viewer.table.clone() else {
+            return;
+        };
+
+        let limit = self.data_viewer.limit;
+        let offset = self.data_viewer.offset;
+
+        self.data_viewer.begin_loading();
+
+        let result = match self.active_connection_mut() {
+            Some(connection) => match connection.table_reader() {
+                Some(reader) => reader
+                    .read_table(&table, limit, offset)
+                    .map_err(|error| error.to_string()),
+
+                None => Err("Table browsing is not supported".to_string()),
+            },
+
+            None => Err("No active connection".to_string()),
+        };
+
+        match result {
+            Ok(result) => self.data_viewer.set_result(result),
+            Err(error) => self.data_viewer.set_error(error),
+        }
+    }
+
+    pub fn execute_query(&mut self) {
+        let sql = self.query.text();
+
+        if sql.trim().is_empty() {
+            self.notice = Some("Query is empty".to_string());
+            return;
+        }
+
+        if self.active_connection.is_none() {
+            self.notice = Some("No active connection".to_string());
+            return;
+        }
+
+        self.query_execution.begin();
+        self.data_viewer.begin_query();
+
+        let start = Instant::now();
+
+        // Scope ini memastikan mutable borrow connection selesai
+        // sebelum field App lainnya dimutasi.
+        let result = (|| {
+            let connection = self
+                .active_connection_mut()
+                .ok_or_else(|| "No active connection".to_string())?;
+
+            let executor = connection
+                .sql_executor()
+                .ok_or_else(|| "SQL execution is not supported".to_string())?;
+
+            executor.query(&sql).map_err(|error| error.to_string())
+        })();
+
+        let duration = start.elapsed();
+
+        match result {
+            Ok(result) => {
+                let affected_rows = result.affected_rows;
+
+                self.data_viewer.set_query_result(result);
+                self.query_execution.succeed(duration, affected_rows);
+
+                self.focus = Focus::Data;
+
+                self.notice = Some(format!("Query executed successfully in {:.2?}", duration));
+            }
+            Err(error) => {
+                self.data_viewer.set_error(error.clone());
+                self.query_execution.fail(duration, error.clone());
+
+                self.notice = Some(format!("Query failed in {:.2?}: {}", duration, error));
+            }
+        }
+    }
+}
+
+fn debug_log(message: impl AsRef<str>) {
+    use std::{fs::OpenOptions, io::Write};
+
+    if let Ok(mut file) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("/tmp/dbx-query.log")
+    {
+        let _ = writeln!(file, "{}", message.as_ref());
     }
 }

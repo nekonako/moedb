@@ -1,11 +1,14 @@
 use super::postgres_metadata::PostgresMetadata;
+
 use crate::config::Database;
-use crate::database::MetadataProvider;
 use crate::database::adapters::postgres_metadata::PostgresRelationKind;
+use crate::database::adapters::postgres_projection::build_select_query;
 use crate::database::adapters::postgres_value::decode_value;
 use crate::database::sql::{DatabaseResult, QueryResult, SqlExecutor};
 use crate::database::value::Column;
-use crate::database::{Capabilities, Connection, Connector};
+use crate::database::{Capabilities, Connection, Connector, TableRef};
+use crate::database::{MetadataProvider, TableReader};
+
 use postgres::{Client, NoTls};
 
 pub struct PostgresConnector {
@@ -16,9 +19,7 @@ impl PostgresConnector {
     pub fn new(config: Database) -> Self {
         Self { config }
     }
-}
 
-impl PostgresConnector {
     pub fn connect_postgres(&self) -> Result<PostgresConnection, postgres::Error> {
         let client = Client::connect(
             &format!(
@@ -51,48 +52,64 @@ pub struct PostgresConnection {
     capabilities: Capabilities,
 }
 
+impl PostgresConnection {
+    pub fn metadata(&mut self) -> PostgresMetadata<'_> {
+        PostgresMetadata::new(&mut self.client)
+    }
+
+    /// Fetch one page of table data.
+    ///
+    /// Fetches one additional row to detect the next page.
+    pub fn query_table(
+        &mut self,
+        table: &TableRef,
+        limit: usize,
+        offset: usize,
+    ) -> Result<QueryResult, Box<dyn std::error::Error>> {
+        let columns = self.metadata().list_columns(&table.schema, &table.name)?;
+
+        let sql = build_select_query(table, &columns, limit.max(1).saturating_add(1), offset);
+
+        Ok(SqlExecutor::query(self, &sql)?)
+    }
+}
+
 impl MetadataProvider for PostgresConnection {
     fn list_schemas(&mut self) -> Result<Vec<crate::database::Schema>, Box<dyn std::error::Error>> {
-        PostgresMetadata::new(&mut self.client)
-            .list_schemas()
-            .map(|schemas| {
-                schemas
-                    .into_iter()
-                    .map(|schema| crate::database::Schema { name: schema.name })
-                    .collect()
-            })
-            .map_err(Into::into)
+        Ok(self
+            .metadata()
+            .list_schemas()?
+            .into_iter()
+            .map(|schema| crate::database::Schema { name: schema.name })
+            .collect())
     }
 
     fn list_relations(
         &mut self,
         schema: &str,
     ) -> Result<Vec<crate::database::Relation>, Box<dyn std::error::Error>> {
-        PostgresMetadata::new(&mut self.client)
-            .list_relations(schema)
-            .map(|relations| {
-                relations
-                    .into_iter()
-                    .map(|relation| crate::database::Relation {
-                        schema: relation.schema,
-                        name: relation.name,
-                        kind: match relation.kind {
-                            PostgresRelationKind::Table => crate::database::RelationKind::Table,
-                            PostgresRelationKind::View => crate::database::RelationKind::View,
-                            PostgresRelationKind::MaterializedView => {
-                                crate::database::RelationKind::MaterializedView
-                            }
-                            PostgresRelationKind::PartitionedTable => {
-                                crate::database::RelationKind::PartitionedTable
-                            }
-                            PostgresRelationKind::ForeignTable => {
-                                crate::database::RelationKind::ForeignTable
-                            }
-                        },
-                    })
-                    .collect()
+        Ok(self
+            .metadata()
+            .list_relations(schema)?
+            .into_iter()
+            .map(|relation| crate::database::Relation {
+                schema: relation.schema,
+                name: relation.name,
+                kind: match relation.kind {
+                    PostgresRelationKind::Table => crate::database::RelationKind::Table,
+                    PostgresRelationKind::View => crate::database::RelationKind::View,
+                    PostgresRelationKind::MaterializedView => {
+                        crate::database::RelationKind::MaterializedView
+                    }
+                    PostgresRelationKind::PartitionedTable => {
+                        crate::database::RelationKind::PartitionedTable
+                    }
+                    PostgresRelationKind::ForeignTable => {
+                        crate::database::RelationKind::ForeignTable
+                    }
+                },
             })
-            .map_err(Into::into)
+            .collect())
     }
 
     fn list_columns(
@@ -100,7 +117,7 @@ impl MetadataProvider for PostgresConnection {
         schema: &str,
         relation: &str,
     ) -> Result<Vec<crate::database::metadata::Column>, Box<dyn std::error::Error>> {
-        PostgresMetadata::new(&mut self.client).list_columns(schema, relation)
+        Ok(self.metadata().list_columns(schema, relation)?)
     }
 }
 
@@ -116,11 +133,9 @@ impl Connection for PostgresConnection {
     fn metadata_provider(&mut self) -> Option<&mut dyn MetadataProvider> {
         Some(self)
     }
-}
 
-impl PostgresConnection {
-    pub fn metadata(&mut self) -> PostgresMetadata<'_> {
-        PostgresMetadata::new(&mut self.client)
+    fn table_reader(&mut self) -> Option<&mut dyn TableReader> {
+        Some(self)
     }
 }
 
@@ -134,8 +149,21 @@ impl SqlExecutor for PostgresConnection {
     fn query(&mut self, sql: &str) -> DatabaseResult<QueryResult> {
         let statement = self.client.prepare(sql)?;
 
-        let columns = statement
-            .columns()
+        let columns = statement.columns();
+
+        // Command without result set: INSERT, UPDATE, DELETE, DDL, etc.
+        if columns.is_empty() {
+            let affected_rows = self.client.execute(&statement, &[])?;
+
+            return Ok(QueryResult {
+                columns: Vec::new(),
+                rows: Vec::new(),
+                affected_rows,
+            });
+        }
+
+        // Statement returning rows: SELECT, RETURNING, etc.
+        let result_columns = columns
             .iter()
             .map(|column| Column {
                 name: column.name().to_string(),
@@ -159,13 +187,24 @@ impl SqlExecutor for PostgresConnection {
         }
 
         Ok(QueryResult {
-            columns,
-            affected_rows: result_rows.len() as u64,
+            columns: result_columns,
+            affected_rows: rows.len() as u64,
             rows: result_rows,
         })
     }
 
     fn execute(&mut self, sql: &str) -> DatabaseResult<u64> {
         Ok(self.client.execute(sql, &[])?)
+    }
+}
+
+impl TableReader for PostgresConnection {
+    fn read_table(
+        &mut self,
+        table: &TableRef,
+        limit: usize,
+        offset: usize,
+    ) -> Result<QueryResult, Box<dyn std::error::Error>> {
+        self.query_table(table, limit, offset)
     }
 }
