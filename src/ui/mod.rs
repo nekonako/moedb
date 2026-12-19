@@ -11,4 +11,9 @@ pub fn render(frame: &mut Frame, state: &State) {
         Screen::Connections => screens::connections::render(frame, state),
         Screen::Workspace => screens::workspace::render(frame, state),
     }
+
+    // Render active modal dialog on top of the current screen.
+    if state.dialog.is_some() {
+        screens::dialogs::render(frame, state);
+    }
 }

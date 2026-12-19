@@ -1,61 +1,233 @@
-use crate::database::Node;
-use crate::state::ResultView;
+use crate::config::ConnectionConfig;
+use crate::database::{Node, QueryLanguage, QueryResult, ResultView};
+use crate::state::Focus;
 
 pub enum Action {
     Quit,
+    Tick,
+    ClearNotice,
+    ClearPendingG,
+    SetPendingG,
+    ToggleHelp,
+    CloseDialog,
+
+    // Command Palette
+    OpenCommandPalette,
+    PaletteChar(char),
+    PaletteBackspace,
+    PaletteMove(isize),
+    PaletteSubmit,
+
+    // Layout & Focus
+    FocusSet(Focus),
     FocusNext,
     FocusPrev,
+    ToggleSidebar,
+    ToggleZoom,
+    OpenConnectionsScreen,
+    Disconnect,
 
-    // connections screen
+    // Transaction control
+    ToggleTransaction,
+    TransactionChanged {
+        connection_name: String,
+        active: bool,
+        result: Result<String, String>,
+    },
+
+    // Connections screen & CRUD dialogs
     ConnectionMove(isize),
+    ConnectionJumpTop,
+    ConnectionJumpBottom,
     ConnectSelected,
+    ConnectIndex(usize),
     Connected {
         name: String,
+        language: QueryLanguage,
     },
     ConnectFailed {
         name: String,
         error: String,
     },
+    OpenNewConnection,
+    OpenEditConnection,
+    OpenDeleteConnection,
+    ConfirmDeleteConnection,
+    FormFieldMove(isize),
+    FormCycleSsl,
+    FormChar(char),
+    FormBackspace,
+    FormClearField,
+    FormSubmit,
+    OpenUrlImport,
+    UrlImportChar(char),
+    UrlImportBackspace,
+    UrlImportSubmit,
+    ConfigSaved {
+        items: Vec<ConnectionConfig>,
+        message: String,
+    },
+    ConfigSaveFailed {
+        error: String,
+    },
 
-    // explorer
+    // Explorer
     ExplorerMove(isize),
-    ToggleNode,
+    ExplorerJumpTop,
+    ExplorerJumpBottom,
+    ExplorerExpand,
+    ExplorerCollapse,
+    ExplorerToggle,
+    ExplorerRefresh,
+    ExplorerStartSearch,
+    ExplorerFinishSearch,
+    ExplorerSearchChar(char),
+    ExplorerSearchBackspace,
+    ExplorerClearSearch,
+    ExplorerDescribe,
+    ExplorerOpenSampleQuery,
+    ExplorerYankName,
     ChildrenLoaded {
+        connection_name: String,
         path: Vec<usize>,
         children: Vec<Node>,
     },
     ChildrenFailed {
+        connection_name: String,
         path: Vec<usize>,
         error: String,
     },
 
-    // tabs
+    // Tabs
     NewQueryTab,
     CloseTab,
     CycleTab(isize),
+    SwitchTab(usize),
 
-    // editor (query tab)
+    // Saved queries
+    OpenSaveQueryPrompt,
+    SaveQueryChar(char),
+    SaveQueryBackspace,
+    SaveQuerySubmit,
+
+    // Editor
     EditorChar(char),
+    EditorInsertTab,
     EditorBackspace,
+    EditorDelete,
+    EditorDeleteWordBack,
+    EditorKillLineStart,
     EditorNewline,
     EditorMoveUp,
     EditorMoveDown,
     EditorMoveLeft,
     EditorMoveRight,
-    ExecuteQuery,
+    EditorMoveHome,
+    EditorMoveEnd,
+    EditorMoveWordLeft,
+    EditorMoveWordRight,
+    EditorPaste,
+    EditorHistoryPrev,
+    EditorHistoryNext,
+    ExecuteQuery {
+        run_all: bool,
+    },
+    ConfirmDestructiveSql,
+    ExplainAnalyze,
+    CancelQuery,
 
-    // viewer
+    // Viewer / Results
     OpenPreview,
-    ViewerMove(isize),
+    RefreshActiveTab,
+    EditTableAsQuery,
+    ViewerMoveRow(isize),
+    ViewerMoveCol(isize),
+    ViewerSelectCell {
+        row: usize,
+        col: usize,
+    },
+    ViewerJumpTop,
+    ViewerJumpBottom,
+    ViewerJumpFirstCol,
+    ViewerJumpLastCol,
+    ViewerResizeCol(i16),
+    ViewerResetColWidth,
+    ViewerToggleFreezeCol,
     NextPage,
     PrevPage,
+    CycleSort,
+    ViewerStartSearch,
+    ViewerFinishSearch,
+    ViewerSearchChar(char),
+    ViewerSearchBackspace,
+    ViewerClearSearch,
+    OpenFilterPrompt,
+    FilterChar(char),
+    FilterBackspace,
+    FilterClear,
+    FilterApply,
+    InspectCell,
+    InspectRow,
+    InspectScroll(isize),
+    YankCell,
+    YankRow,
+    JumpForeignKey,
 
-    // async
+    // Inline Edit / Delete Row (CRUD)
+    OpenEditCell,
+    EditCellChar(char),
+    EditCellBackspace,
+    EditCellToggleNull,
+    EditCellSubmit,
+    OpenDeleteRow,
+    DeleteRowConfirm,
+
+    // Export
+    OpenExportPrompt,
+    ExportChar(char),
+    ExportBackspace,
+    ExportSubmit,
+    ExportFinished {
+        path: String,
+        result: Result<usize, String>,
+    },
+
+    // Async results (tagged with tab_id + request_id)
     PreviewLoaded {
+        tab_id: u64,
+        request_id: u64,
+        result: Result<QueryResult, String>,
+    },
+    InfoLoaded {
+        tab_id: u64,
+        request_id: u64,
         result: Result<ResultView, String>,
     },
-    QueryFinished {
+    PlanLoaded {
+        tab_id: u64,
+        request_id: u64,
         result: Result<ResultView, String>,
         duration_ms: u128,
+    },
+    QueryFinished {
+        tab_id: u64,
+        request_id: u64,
+        result: Result<ResultView, String>,
+        cancelled: bool,
+        duration_ms: u128,
+    },
+    DmlFinished {
+        tab_id: u64,
+        request_id: u64,
+        result: Result<String, String>,
+        refresh_result: Option<Result<QueryResult, String>>,
+    },
+    CancelFinished {
+        result: Result<(), String>,
+    },
+    SampleQueryReady {
+        connection_name: String,
+        title: String,
+        sql: String,
     },
 }

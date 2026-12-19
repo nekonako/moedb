@@ -3,7 +3,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{List, ListItem, ListState, Paragraph},
+    widgets::{List, ListItem, ListState, Paragraph, Wrap},
 };
 
 use crate::state::State;
@@ -19,7 +19,12 @@ pub fn render(frame: &mut Frame, state: &State) {
         ])
         .split(frame.area());
 
-    header(frame, layout[0], "DBX — CONNECTIONS");
+    let right = if let Some(name) = &state.connections.connecting {
+        Some(format!("{} Connecting to {name}…", spinner_frame(state.spinner_tick)))
+    } else {
+        Some("? help".to_string())
+    };
+    header(frame, layout[0], "DBX — CONNECTIONS", right.as_deref());
 
     let panels = Layout::default()
         .direction(Direction::Horizontal)
@@ -32,14 +37,18 @@ pub fn render(frame: &mut Frame, state: &State) {
         .iter()
         .map(|c| {
             let connecting = state.connections.connecting.as_deref() == Some(c.name.as_str());
-            let suffix = if connecting { "  (connecting…)" } else { "" };
+            let suffix = if connecting {
+                format!("  {} connecting…", spinner_frame(state.spinner_tick))
+            } else {
+                String::new()
+            };
             ListItem::new(vec![
+                Line::from(vec![
+                    Span::styled(format!("  {}", c.name), Style::default().fg(FG)),
+                    Span::styled(suffix, Style::default().fg(WARN)),
+                ]),
                 Line::from(Span::styled(
-                    format!("  {}{}", c.name, suffix),
-                    Style::default().fg(FG),
-                )),
-                Line::from(Span::styled(
-                    format!("    {}", c.database.driver_name()),
+                    format!("    {} · {}", c.database.driver_key(), c.database.endpoint()),
                     Style::default().fg(MUTED),
                 )),
             ])
@@ -51,43 +60,92 @@ pub fn render(frame: &mut Frame, state: &State) {
         list_state.select(Some(state.connections.selected));
     }
 
-    let list = List::new(items)
-        .block(panel_block("Connections", true))
-        .highlight_style(
-            Style::default()
-                .bg(SELECTED_BG)
-                .add_modifier(Modifier::BOLD),
-        )
-        .highlight_symbol("› ");
+    let list_title = format!("Connections ({})", state.connections.items.len());
+    let list = if items.is_empty() {
+        List::new(vec![ListItem::new(Line::from(Span::styled(
+            "  No saved connections. Press 'a' to add one.",
+            Style::default().fg(MUTED),
+        )))])
+    } else {
+        List::new(items)
+    }
+    .block(panel_block(&list_title, state.dialog.is_none()))
+    .highlight_style(
+        Style::default()
+            .bg(SELECTED_BG)
+            .add_modifier(Modifier::BOLD),
+    )
+    .highlight_symbol("› ");
     frame.render_stateful_widget(list, panels[0], &mut list_state);
 
+    let config_path = state.config_path.display().to_string();
     let detail = match state.connections.selected_config() {
         Some(c) => Paragraph::new(vec![
             Line::from(""),
             Line::from(vec![
-                Span::styled("  DRIVER   ", Style::default().fg(MUTED)),
-                Span::styled(c.database.driver_name(), Style::default().fg(FG)),
+                Span::styled("  NAME      ", Style::default().fg(MUTED)),
+                Span::styled(c.name.as_str(), Style::default().fg(FG).add_modifier(Modifier::BOLD)),
             ]),
             Line::from(vec![
-                Span::styled("  ENDPOINT ", Style::default().fg(MUTED)),
-                Span::styled(c.database.endpoint(), Style::default().fg(FG)),
+                Span::styled("  DRIVER    ", Style::default().fg(MUTED)),
+                Span::styled(
+                    format!("{} ({})", c.database.driver_name(), c.database.driver_key()),
+                    Style::default().fg(FG),
+                ),
+            ]),
+            Line::from(vec![
+                Span::styled("  ENDPOINT  ", Style::default().fg(MUTED)),
+                Span::styled(c.database.endpoint(), Style::default().fg(ACCENT)),
+            ]),
+            Line::from(vec![
+                Span::styled("  CONFIG    ", Style::default().fg(MUTED)),
+                Span::styled(config_path, Style::default().fg(MUTED)),
             ]),
             Line::from(""),
             Line::from(Span::styled(
-                "  Enter to connect",
+                "  Enter connect · a add · e edit · d delete",
                 Style::default().fg(SUCCESS),
             )),
         ])
+        .wrap(Wrap { trim: false })
         .block(panel_block("Details", false)),
-        None => Paragraph::new("No connections.\n\nAdd [[connections]] to config.toml")
-            .style(Style::default().fg(MUTED))
-            .block(panel_block("Details", false)),
+        None => Paragraph::new(vec![
+            Line::from(""),
+            Line::from(Span::styled(
+                "  No connections configured yet.",
+                Style::default().fg(FG),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                "  Press 'a' to create a PostgreSQL connection.",
+                Style::default().fg(SUCCESS),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                format!("  Config file: {config_path}"),
+                Style::default().fg(MUTED),
+            )),
+        ])
+        .wrap(Wrap { trim: false })
+        .block(panel_block("Details", false)),
     };
     frame.render_widget(detail, panels[1]);
 
-    footer(
-        frame,
-        layout[2],
-        vec![("↑↓", "navigate"), ("Enter", "connect"), ("q", "quit")],
-    );
+    if let Some(notice) = &state.notice {
+        render_notice(frame, layout[2], notice);
+    } else {
+        footer(
+            frame,
+            layout[2],
+            &[
+                ("j/k", "nav"),
+                ("Enter", "connect"),
+                ("a", "add"),
+                ("e", "edit"),
+                ("d", "delete"),
+                ("?", "help"),
+                ("q", "quit"),
+            ],
+        );
+    }
 }

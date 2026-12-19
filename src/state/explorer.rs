@@ -33,6 +33,10 @@ impl TreeNode {
             children: vec![],
         }
     }
+
+    fn has_loading(&self) -> bool {
+        self.load_state == LoadState::Loading || self.children.iter().any(Self::has_loading)
+    }
 }
 
 pub struct ExplorerState {
@@ -52,9 +56,18 @@ impl ExplorerState {
         }
     }
 
+    pub fn has_loading(&self) -> bool {
+        self.root.has_loading()
+    }
+
     pub fn visible_paths(&self) -> Vec<Vec<usize>> {
         let mut out = vec![];
-        collect(&self.root, &mut vec![], &mut out);
+        let needle = self.search.trim().to_ascii_lowercase();
+        if needle.is_empty() {
+            collect(&self.root, &mut vec![], &mut out);
+        } else {
+            collect_filtered(&self.root, &mut vec![], &needle, &mut out);
+        }
         out
     }
 
@@ -98,6 +111,35 @@ impl ExplorerState {
         let next = (pos + delta).clamp(0, visible.len() as isize - 1) as usize;
         self.selected = visible[next].clone();
     }
+
+    pub fn jump_top(&mut self) {
+        if let Some(first) = self.visible_paths().into_iter().next() {
+            self.selected = first;
+        }
+    }
+
+    pub fn jump_bottom(&mut self) {
+        if let Some(last) = self.visible_paths().into_iter().last() {
+            self.selected = last;
+        }
+    }
+
+    pub fn select_parent(&mut self) {
+        if !self.selected.is_empty() {
+            self.selected.pop();
+        }
+    }
+
+    pub fn clamp_selection(&mut self) {
+        let visible = self.visible_paths();
+        if visible.is_empty() {
+            self.selected.clear();
+            return;
+        }
+        if !visible.contains(&self.selected) {
+            self.selected = visible[0].clone();
+        }
+    }
 }
 
 fn collect(node: &TreeNode, path: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
@@ -108,5 +150,34 @@ fn collect(node: &TreeNode, path: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
             collect(child, path, out);
             path.pop();
         }
+    }
+}
+
+/// Include a node if its name matches `needle` OR any descendant matches.
+/// Always includes root so the tree stays anchored.
+fn collect_filtered(
+    node: &TreeNode,
+    path: &mut Vec<usize>,
+    needle: &str,
+    out: &mut Vec<Vec<usize>>,
+) -> bool {
+    let self_matches = path.is_empty() || node.node.name.to_ascii_lowercase().contains(needle);
+    let slot = out.len();
+    out.push(path.clone());
+
+    let mut any_child_matches = false;
+    for (i, child) in node.children.iter().enumerate() {
+        path.push(i);
+        if collect_filtered(child, path, needle, out) {
+            any_child_matches = true;
+        }
+        path.pop();
+    }
+
+    if self_matches || any_child_matches {
+        true
+    } else {
+        out.truncate(slot);
+        false
     }
 }

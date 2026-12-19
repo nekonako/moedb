@@ -3,13 +3,20 @@ pub mod browser;
 pub mod connection;
 pub mod error;
 pub mod executor;
+pub mod export;
+pub mod language;
 pub mod node;
+pub mod result_view;
+pub mod sql_safety;
 pub mod value;
 
+pub use browser::{PreviewOptions, SortDir};
 pub use connection::Connection;
 pub use error::{DbError, DbResult};
+pub use language::QueryLanguage;
 pub use node::{Node, NodeKind};
-pub use value::{QueryResult, Value};
+pub use result_view::ResultView;
+pub use value::{ForeignKeyRef, QueryResult, Value};
 
 use crate::config::DatabaseConfig;
 use futures::future::BoxFuture;

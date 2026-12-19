@@ -1,14 +1,39 @@
-use super::{error::DbResult, node::Node, value::QueryResult};
-use async_trait::async_trait;
-
-#[async_trait]
-pub trait Browser: Send {
-    async fn children(&mut self, path: &[String]) -> DbResult<Vec<Node>>;
-
-    async fn preview(
-        &mut self,
-        path: &[String],
-        limit: usize,
-        offset: usize,
-    ) -> DbResult<QueryResult>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortDir {
+    Asc,
+    Desc,
 }
+
+impl SortDir {
+    pub fn as_sql(self) -> &'static str {
+        match self {
+            Self::Asc => "ASC",
+            Self::Desc => "DESC",
+        }
+    }
+
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Self::Asc => "▲",
+            Self::Desc => "▼",
+        }
+    }
+
+    pub fn cycle(current: Option<Self>) -> Option<Self> {
+        match current {
+            None => Some(Self::Asc),
+            Some(Self::Asc) => Some(Self::Desc),
+            Some(Self::Desc) => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PreviewOptions {
+    pub limit: usize,
+    pub offset: usize,
+    pub filter: Option<String>,
+    pub order_by: Option<(String, SortDir)>,
+}
+
+pub use super::connection::Browser;

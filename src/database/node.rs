@@ -7,6 +7,7 @@ pub struct Node {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum NodeKind {
     Group,
     Schema,
@@ -15,6 +16,12 @@ pub enum NodeKind {
     Column,
     Key,
     Field,
+}
+
+impl NodeKind {
+    pub fn is_previewable(self) -> bool {
+        matches!(self, Self::Table | Self::View | Self::Key)
+    }
 }
 
 impl Node {
@@ -26,22 +33,25 @@ impl Node {
             has_children: true,
         }
     }
-    pub fn table(name: impl Into<String>) -> Self {
+
+    pub fn table(name: impl Into<String>, detail: Option<String>) -> Self {
         Self {
             name: name.into(),
             kind: NodeKind::Table,
-            detail: None,
+            detail,
             has_children: true,
         }
     }
-    pub fn view(name: impl Into<String>) -> Self {
+
+    pub fn view(name: impl Into<String>, detail: Option<String>) -> Self {
         Self {
             name: name.into(),
             kind: NodeKind::View,
-            detail: None,
+            detail,
             has_children: true,
         }
     }
+
     pub fn column(name: impl Into<String>, ty: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -50,6 +60,7 @@ impl Node {
             has_children: false,
         }
     }
+
     pub fn group(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -58,6 +69,8 @@ impl Node {
             has_children: true,
         }
     }
+
+    #[allow(dead_code)]
     pub fn key(name: impl Into<String>, ty: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -66,6 +79,8 @@ impl Node {
             has_children: true,
         }
     }
+
+    #[allow(dead_code)]
     pub fn leaf(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
