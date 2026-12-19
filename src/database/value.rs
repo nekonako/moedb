@@ -1,5 +1,19 @@
 use std::fmt;
 
+#[derive(Debug, Clone)]
+pub struct Column {
+    pub name: String,
+    pub data_type: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct QueryResult {
+    pub columns: Vec<Column>,
+    pub rows: Vec<Vec<Value>>,
+    pub affected_rows: u64,
+    pub has_more: bool,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Null,
@@ -22,13 +36,6 @@ pub enum Value {
     Array(Vec<Value>),
 
     Unsupported { data_type: String },
-}
-
-#[derive(Debug, Clone)]
-pub struct Column {
-    pub name: String,
-    pub data_type: Option<String>,
-    pub nullable: Option<bool>,
 }
 
 impl fmt::Display for Value {
@@ -70,19 +77,5 @@ impl fmt::Display for Value {
                 write!(f, "<unsupported: {data_type}>")
             }
         }
-    }
-}
-
-impl Value {
-    pub fn display_value(&self) -> String {
-        self.to_string()
-    }
-
-    pub fn is_null(&self) -> bool {
-        matches!(self, Self::Null)
-    }
-
-    pub fn is_unsupported(&self) -> bool {
-        matches!(self, Self::Unsupported { .. })
     }
 }

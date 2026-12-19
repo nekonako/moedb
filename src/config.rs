@@ -1,65 +1,84 @@
+use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
-use crate::app::Result;
-
-#[derive(Debug, Deserialize, Serialize, Clone)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Config {
     #[serde(default)]
-    pub general: General,
-
-    #[serde(default)]
-    pub databases: BTreeMap<String, Database>,
+    pub connections: Vec<ConnectionConfig>,
 }
 
-#[derive(Debug, Deserialize, Serialize, Default, Clone)]
-pub struct General {
-    #[serde(default)]
-    pub default_connection: Option<String>,
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConnectionConfig {
+    pub name: String,
+    #[serde(flatten)]
+    pub database: DatabaseConfig,
 }
 
-#[derive(Debug, Deserialize, Default, Serialize, Clone)]
-pub struct Database {
-    pub driver: String,
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PgParams {
+    pub host: String,
+    pub port: u16,
     pub db_name: String,
     pub username: String,
     pub password: String,
-    pub host: String,
-    pub port: u16,
 }
 
-pub fn load(path: &str) -> Result<Config> {
-    let content = std::fs::read_to_string(path)?;
-    Ok(toml::from_str(&content)?)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "driver", rename_all = "kebab-case")]
+pub enum DatabaseConfig {
+    Postgres(PgParams),
 }
 
-// pub fn expand_path(input: &str) -> PathBuf {
-//     let home = || env::var_os("HOME").map(PathBuf::from);
-//
-//     if input == "~" {
-//         return home().unwrap_or_default();
-//     }
-//
-//     if let Some(rest) = input.strip_prefix("~/") {
-//         return home().unwrap_or_default().join(rest);
-//     }
-//
-//     if input.starts_with("$HOME/") || input == "$HOME" {
-//         return home()
-//             .unwrap_or_default()
-//             .join(input.strip_prefix("$HOME").unwrap().trim_start_matches('/'));
-//     }
-//
-//     PathBuf::from(input)
-// }
+impl DatabaseConfig {
+    pub fn driver_name(&self) -> &'static str {
+        match self {
+            Self::Postgres(_) => "PostgreSQL",
+        }
+    }
 
-pub fn save(path: &str, config: &Config) -> Result<()> {
-    let content = toml::to_string_pretty(config)?;
+    pub fn driver_key(&self) -> &'static str {
+        match self {
+            Self::Postgres(_) => "postgres",
+        }
+    }
 
-    let temp_path = format!("{path}.tmp");
+    pub fn endpoint(&self) -> String {
+        match self {
+            Self::Postgres(p) => format!("{}:{}/{}", p.host, p.port, p.db_name),
+        }
+    }
+}
 
-    std::fs::write(&temp_path, content)?;
-    std::fs::rename(&temp_path, path)?;
+pub fn default_path() -> PathBuf {
+    if let Ok(p) = std::env::var("DBX_CONFIG") {
+        return PathBuf::from(p);
+    }
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("dbx")
+        .join("config.toml")
+}
 
+pub fn load(path: &Path) -> Result<Config> {
+    if !path.exists() {
+        return Ok(Config::default());
+    }
+    let content = fs::read_to_string(path)
+        .with_context(|| format!("Failed to read config: {}", path.display()))?;
+    toml::from_str(&content).with_context(|| format!("Failed to parse config: {}", path.display()))
+}
+
+pub fn save(config: &Config, path: &Path) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension("toml.tmp");
+    fs::write(&tmp, toml::to_string_pretty(config)?)?;
+    fs::rename(&tmp, path)?;
     Ok(())
 }

@@ -1,21 +1,13 @@
-use crate::database::MetadataProvider;
+use super::{browser::Browser, executor::SqlExecutor};
 
-use super::{
-    Capabilities,
-    sql::SqlExecutor,
-    table_reader::TableReader,
-};
+pub trait Connection: Send + Sync {
+    fn driver_name(&self) -> &'static str;
 
-pub trait Connection {
-    fn capabilities(&self) -> &Capabilities;
-
-    fn sql_executor(&mut self) -> Option<&mut dyn SqlExecutor>;
-
-    fn metadata_provider(&mut self) -> Option<&mut dyn MetadataProvider> {
+    fn executor(&self) -> Option<Box<dyn SqlExecutor>> {
         None
     }
 
-    fn table_reader(&mut self) -> Option<&mut dyn TableReader> {
+    fn browser(&self) -> Option<Box<dyn Browser>> {
         None
     }
 }

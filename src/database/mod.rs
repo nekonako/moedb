@@ -1,23 +1,24 @@
 pub mod adapters;
-pub mod capabilities;
+pub mod browser;
 pub mod connection;
-pub mod connector;
-pub mod data_viewer;
-pub mod driver;
-pub mod manager;
-pub mod metadata;
-pub mod sql;
-pub mod table;
-pub mod table_reader;
+pub mod error;
+pub mod executor;
+pub mod node;
 pub mod value;
 
-pub use capabilities::Capabilities;
 pub use connection::Connection;
-pub use connector::Connector;
-pub use data_viewer::DataViewerState;
-pub use driver::create_connector;
-pub use manager::ConnectionManager;
-pub use metadata::{MetadataProvider, Relation, RelationKind, Schema};
-pub use sql::QueryResult;
-pub use table::TableRef;
-pub use table_reader::TableReader;
+pub use error::{DbError, DbResult};
+pub use node::{Node, NodeKind};
+pub use value::{QueryResult, Value};
+
+use crate::config::DatabaseConfig;
+use futures::future::BoxFuture;
+
+pub fn connect(cfg: &DatabaseConfig) -> BoxFuture<'_, DbResult<Box<dyn Connection>>> {
+    match cfg {
+        DatabaseConfig::Postgres(params) => {
+            let params = params.clone();
+            Box::pin(async move { adapters::postgres::connect(&params).await })
+        }
+    }
+}
