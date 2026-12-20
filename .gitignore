@@ -1,2 +1,4 @@
 /target
-/.cargo/
+/docs/book/
+/.clanker/
+/.cargo

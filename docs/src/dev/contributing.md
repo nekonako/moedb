@@ -1,0 +1,60 @@
+# Contributing
+
+> Practical notes for working on the dbx codebase and this docs site.
+
+## Source layout
+
+- `src/database/` — connection traits, errors, values, export,
+  driver adapters (`adapters/postgres/`, `adapters/redis/`).
+- `src/state/` — pure application state.
+- `src/update/` — pure state transitions (the Elm `update` function).
+- `src/ui/` — stateless rendering (screens, views, dialogs).
+- `src/effect.rs`, `src/action.rs`, `src/keymap.rs` — the async
+  boundary, input actions, and key mappings.
+
+See [Architecture](./architecture.md) for the rules each layer follows.
+
+## Conventions
+
+- **Zero warnings.** `cargo build` and `cargo test` must be clean before
+  finishing any change.
+- **Pure update core.** Keep `update/` free of I/O; anything async goes
+  through `effect.rs` and returns as an `Action`.
+- **Fail-closed SQL classification.** The safety modes must never allow
+  a write through in a mode that forbids it — when in doubt, reject.
+- **Honest degradation.** Adapters without a capability (e.g. Redis
+  transactions) must surface that to the user instead of faking it.
+
+## Build & test
+
+```sh
+cargo build
+cargo test
+cargo fmt
+```
+
+## Project map & docs site
+
+The [Project Map](../generated/project_map.md) is generated — never edit
+it by hand:
+
+```sh
+python3 .tools/gen_map.py        # regenerates docs/src/generated/project_map.md
+./docs/build.sh                  # cargo fmt + regenerate map + mdbook build
+```
+
+The site is plain [mdBook](https://rust-lang.github.io/mdBook/) with no
+frameworks. User-facing chapters live in `docs/src/` and root-level
+chapter files; developer chapters live in `docs/src/dev/`. Build output
+goes to `docs/book/` (gitignored). Preview while writing with:
+
+```sh
+mdbook serve docs
+```
+
+There is also a pre-commit hook that regenerates the project map when
+`src/` changes — install it with:
+
+```sh
+cp .tools/hooks/pre-commit .git/hooks/pre-commit
+```

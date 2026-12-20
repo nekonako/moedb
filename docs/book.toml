@@ -1,0 +1,13 @@
+[book]
+title = "dbx"
+description = "A terminal-based database client built in Rust"
+authors = ["dbx contributors"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+create-missing = false
+
+[output.html]
+git-repository-url = "https://github.com/nekonako/dbx"

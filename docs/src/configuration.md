@@ -1,0 +1,54 @@
+# Configuration
+
+## File location
+
+| Platform      | Path                                  |
+|---------------|---------------------------------------|
+| Linux         | `~/.config/dbx/config.toml`           |
+| macOS         | `~/Library/Application Support/dbx/config.toml` |
+| Windows       | `%APPDATA%\dbx\config.toml`          |
+
+Set the `DBX_CONFIG` environment variable to use a different path.
+Config is written atomically (temp file + rename), so a crash never
+corrupts it.
+
+## Example
+
+```toml
+[[connections]]
+name = "local postgres 1"
+default_mode = "read-only"      # read-only | read-write
+driver = "postgres"
+host = "localhost"
+port = 5432
+db_name = "postgres"
+username = "postgres"
+password = "secret"
+
+[[connections]]
+name = "cache"
+driver = "redis"
+host = "localhost"
+port = 6379
+db = 0
+password = ""
+locked_mode = "read-only"       # UI refuses any mode switch
+```
+
+## Per-connection keys
+
+| Key            | Meaning                                                  |
+|----------------|----------------------------------------------------------|
+| `name`         | Display name in the connections list                     |
+| `driver`       | `postgres` or `redis`                                    |
+| `default_mode` | Mode applied at connect time (default: read-write)       |
+| `locked_mode`  | Pin the connection to a mode; UI refuses switches        |
+
+PostgreSQL parameters: `host`, `port`, `db_name`, `username`,
+`password`. Redis parameters: `host`, `port`, `db`, `password`.
+
+## Passwords
+
+Credentials are stored in plain text in the config file — keep the file
+out of version control (dbx writes it to your user config directory,
+never into the repo).

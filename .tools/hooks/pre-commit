@@ -1,0 +1,5 @@
+#!/bin/sh
+# Regenerate project map kalau ada perubahan di src/
+git diff --cached --quiet -- src/ || {
+  python3 .tools/gen_map.py >/dev/null 2>&1 && git add docs/src/generated/project_map.md
+}
