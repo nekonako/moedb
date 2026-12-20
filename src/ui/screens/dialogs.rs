@@ -6,9 +6,8 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 
-use crate::database::adapters::postgres::projection::{build_update_sql, format_cell_sql};
 use crate::state::connections::FORM_FIELDS;
-use crate::state::{ConnectionFormState, Dialog, PaletteState, State};
+use crate::state::{ConnectionFormState, Dialog, InsertField, PaletteState, State};
 use crate::ui::components::{centered_fixed, centered_rect, clear_modal, footer};
 use crate::ui::theme::*;
 
@@ -63,25 +62,29 @@ pub fn render(frame: &mut Frame, state: &State) {
         Dialog::FilterPrompt { value, .. } => render_filter_prompt(frame, area, value),
         Dialog::ModeSwitchConfirm { target } => render_mode_switch_confirm(frame, area, *target),
         Dialog::EditCell {
-            schema,
-            table,
+            path,
             column,
-            pg_type,
+            col_type,
             value,
             is_null,
-            pk_conditions,
+            sql_preview,
             ..
         } => render_edit_cell(
             frame,
             area,
-            schema,
-            table,
+            path,
             column,
-            pg_type,
+            col_type,
             value,
             *is_null,
-            pk_conditions,
+            sql_preview,
         ),
+        Dialog::InsertRow {
+            path,
+            fields,
+            active,
+            ..
+        } => render_insert_row(frame, area, path, fields, *active),
         Dialog::DeleteRowConfirm { sql, .. } => render_delete_row_confirm(frame, area, sql),
         Dialog::ConfirmDestructiveSql { sql, reason, .. } => {
             render_destructive_confirm(frame, area, sql, reason)
@@ -416,20 +419,17 @@ fn render_delete_project_confirm(frame: &mut Frame, area: Rect, name: &str, conn
 fn render_edit_cell(
     frame: &mut Frame,
     area: Rect,
-    schema: &str,
-    table: &str,
+    path: &[String],
     column: &str,
-    pg_type: &str,
+    col_type: &str,
     value: &str,
     is_null: bool,
-    pk_conditions: &[(String, String)],
+    sql_preview: &str,
 ) {
+    let table = path.last().map(String::as_str).unwrap_or("?");
     let modal = centered_fixed(72, 12, area);
-    let title = format!("Edit Cell: {column} ({pg_type})");
+    let title = format!("Edit Cell: {table}.{column} ({col_type})");
     let inner = clear_modal(frame, modal, &title, WARN);
-
-    let val_sql = format_cell_sql(value, is_null, pg_type);
-    let sql_preview = build_update_sql(schema, table, column, &val_sql, pk_conditions);
     let displayed = if is_null {
         "NULL".to_string()
     } else {
@@ -456,6 +456,60 @@ fn render_edit_cell(
             Style::default().fg(MUTED),
         )),
     ];
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+}
+
+fn render_insert_row(
+    frame: &mut Frame,
+    area: Rect,
+    path: &[String],
+    fields: &[InsertField],
+    active: usize,
+) {
+    let table = path.last().map(String::as_str).unwrap_or("?");
+    let height = fields.len().saturating_add(6).clamp(10, 24) as u16;
+    let modal = centered_fixed(80, height, area);
+    let title = format!("Insert Row → {table}");
+    let inner = clear_modal(frame, modal, &title, ACCENT);
+
+    let mut lines = vec![
+        Line::from(Span::styled(
+            "  Tab/Shift-Tab field · Ctrl+N NULL · Enter execute · Esc cancel",
+            Style::default().fg(MUTED),
+        )),
+        Line::from(""),
+    ];
+    for (i, f) in fields.iter().enumerate() {
+        let is_active = i == active;
+        let value = if f.null {
+            "NULL".to_string()
+        } else if f.input.is_empty() {
+            "· omitted → DEFAULT ·".to_string()
+        } else {
+            format!("{}{}", f.input, if is_active { "█" } else { "" })
+        };
+        let value_style = if f.null {
+            Style::default().fg(WARN).add_modifier(Modifier::BOLD)
+        } else if is_active {
+            Style::default().fg(FG).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(MUTED)
+        };
+        lines.push(Line::from(vec![
+            Span::styled(
+                format!("  {:<24}", f.name),
+                Style::default()
+                    .fg(if is_active { ACCENT } else { MUTED })
+                    .add_modifier(if is_active {
+                        Modifier::BOLD
+                    } else {
+                        Modifier::empty()
+                    }),
+            ),
+            Span::styled(format!(" ({}) ", f.col_type), Style::default().fg(MUTED)),
+            Span::styled(value, value_style),
+        ]));
+    }
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
 }
 
@@ -746,8 +800,8 @@ fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>> {
         section("RESULTS GRID (Mouse click & scroll enabled)"),
         kv("h/j/k/l  0/$  gg/G", "Move cell / jump columns & rows"),
         kv(
-            "gd / E / D",
-            "Jump Foreign Key / edit cell / delete row (PK)",
+            "gd / i / E / D",
+            "Jump Foreign Key / insert row / edit cell / delete row (PK)",
         ),
         kv("< / > / = / F", "Shrink / widen / reset col / freeze col 1"),
         kv("o / f / / / n/p", "Sort / WHERE filter / search / DB page"),

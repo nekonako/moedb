@@ -36,6 +36,9 @@ pub struct DbCapabilities {
     pub server_read_only: bool,
     /// The connected instance is a replica/standby: the server rejects writes.
     pub replica: bool,
+    /// SQL dialect used to generate inline-edit/insert SQL. `None` for
+    /// non-SQL drivers (Redis, MongoDB) — inline editing requires `Some`.
+    pub sql_dialect: Option<super::sqlgen::SqlDialect>,
 }
 
 impl DbCapabilities {
@@ -50,6 +53,7 @@ impl DbCapabilities {
         cancel: true,
         server_read_only: true,
         replica: false,
+        sql_dialect: Some(super::sqlgen::SqlDialect::Postgres),
     };
 }
 

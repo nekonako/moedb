@@ -5,13 +5,13 @@
 
 _Generated: 2026-12-21_
 
-_Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies_
+_Stats: 71 modules · 921 items · 173/921 (18%) documented · 1448 dependencies_
 
 ## `crate::action`
 
 ### `src/action.rs`
 - **[E]** `pub enum SplitDrag` — _Which workspace splitter a mouse drag is currently adjusting._ `(L5-L10)`
-- **[E]** `pub enum Action` — _Input event for `update()`. `Clone` is required by the per-domain_ `(L12-L288)`
+- **[E]** `pub enum Action` — _Input event for `update()`. `Clone` is required by the per-domain_ `(L12-L295)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `QueryResult`→`database::value` · `Connection`→`database::connection` · `ResultView`→`database::result_view` · `SplitDrag`→`action` · `Project`→`config` · `Config`→`config` · `DbMode`→`mode` · `Focus`→`state` +1
 
 ## `crate::app`
@@ -33,6 +33,38 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 - **[f]** `fn contains(rect: Rect, x: u16, y: u16) -> bool` _(undocumented)_ `(L146-L148)`
 - **[f]** `fn map_mouse(state: &State, mouse: MouseEvent) -> Vec<Action>` _(undocumented)_ `(L150-L322)`
   - deps: `Connections`→`effect` · `SplitDrag`→`action` · `Action`→`action` · `Screen`→`state` · `Dialog`→`state` · `Focus`→`state` · `State`→`state`
+
+## `crate::cli`
+
+### `src/cli.rs`
+> One-shot mode: SQL in via stdin or `-c`, adapter executes, results to stdout. No TUI — designed for scripts, pipes and CI.
+
+- **[S]** `pub struct Refusal` — _Usage or safety refusal — exits with status 2 (distinct from query /_ `(L33-L36)`
+- **`impl std::fmt::Display for Refusal`** `(L38-L42)`
+- **[f]** `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result` _(undocumented)_ `(L39-L41)`
+- **[E]** `pub enum Format` — _Machine-readable output format for result grids._ `(L46-L53)`
+- **[C]** `const USAGE` _(undocumented)_ `(L55-L75)`
+- **[S]** `struct Request` — _Parse argv into a request. Returns `Err(message)` on usage errors_ `(L77-L87)`
+  - deps: `Connection`→`database::connection` · `Format`→`cli`
+- **[f]** `fn parse_args(args: &[String]) -> std::result::Result<Request, String>` _(undocumented)_ `(L89-L144)`
+  - deps: `Request`→`cli` · `Format`→`cli`
+- **[f]** `fn resolve_connection<'a>( config: &'a Config, target: &str, ) -> Option<(&'a str, &'a ConnectionConfig)>` — _Resolve a target (`name` or `project/name`) to its connection config._ `(L146-L171)`
+  - deps: `ConnectionConfig`→`config` · `Config`→`config`
+- **[f]** `fn mode_label(m: DbMode) -> &'static str` _(undocumented)_ `(L173-L178)`
+  - deps: `DbMode`→`mode`
+- **[f]** `fn print_list(config: &Config) -> Result<()>` _(undocumented)_ `(L180-L206)`
+  - deps: `Config`→`config` · `DbMode`→`mode`
+- **[f]** `fn take_sql(command: Option<String>) -> std::result::Result<String, String>` — _Read SQL from stdin (non-interactive) or use `-c`. Err is a usage_ `(L208-L227)`
+- **[f]** `fn csv_field(s: &str) -> String` — _Minimal RFC-4180-ish CSV quoting._ `(L229-L233)`
+- **[f]** `fn render_grid(qr: &QueryResult, format: Format) -> String` — _Render one result grid in the requested format._ `(L238-L331)`
+  - deps: `QueryResult`→`database::value` · `Format`→`cli` · `Value`→`database::value`
+- **[C]** `const MAX_CELL` _(undocumented)_ `(L297-L297)`
+- **[f]** `fn render_view(view: ResultView, format: Format) -> String` — _Render a non-grid view (Text/Scalar/List/Map/Document) as plain text._ `(L333-L364)`
+  - deps: `ResultView`→`database::result_view` · `Format`→`cli`
+- **[f]** `fn effective_mode(c: &ConnectionConfig) -> DbMode` — _Effective mode for a connection (locked beats default; RW is the base)._ `(L366-L371)`
+  - deps: `ConnectionConfig`→`config` · `DbMode`→`mode`
+- **[f]** `pub async fn run(args: Vec<String>) -> Result<()>` — _Run the one-shot request. Err(_) = usage error (exit 2 handled by main)._ `(L373-L529)`
+  - deps: `QueryLanguage`→`database::language` · `ResultView`→`database::result_view` · `Refusal`→`cli` · `DbMode`→`mode` · `App`→`app`
 
 ## `crate::clipboard`
 
@@ -188,8 +220,9 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 - **[#]** `mod node` _(undocumented)_ `(L8-L8)`
 - **[#]** `mod result_view` _(undocumented)_ `(L9-L9)`
 - **[#]** `mod sql_safety` _(undocumented)_ `(L10-L10)`
-- **[#]** `mod value` _(undocumented)_ `(L11-L11)`
-- **[f]** `pub fn connect(cfg: &DatabaseConfig) -> BoxFuture<'_, DbResult<Box<dyn Connection>>>` _(undocumented)_ `(L24-L47)`
+- **[#]** `mod sqlgen` _(undocumented)_ `(L11-L11)`
+- **[#]** `mod value` _(undocumented)_ `(L12-L12)`
+- **[f]** `pub fn connect(cfg: &DatabaseConfig) -> BoxFuture<'_, DbResult<Box<dyn Connection>>>` _(undocumented)_ `(L25-L48)`
   - deps: `SqliteConnection`→`database::adapters::sqlite` · `MongoConnection`→`database::adapters::mongo` · `MySqlConnection`→`database::adapters::mysql` · `RedisConnection`→`database::adapters::redis` · `DatabaseConfig`→`config` · `Connection`→`database::connection` · `DbResult`→`database::error`
 
 ## `crate::effect`
@@ -201,7 +234,7 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
   - deps: `Connection`→`database::connection`
 - **[f]** `pub fn spawn( effect: Effect, connections: &Connections, tx: &mpsc::UnboundedSender<Action>, tasks: &mut JoinSet<()>, )` _(undocumented)_ `(L111-L523)`
   - deps: `Connections`→`effect` · `ResultView`→`database::result_view` · `Action`→`action` · `Effect`→`effect`
-- **[f]** `async fn run_in_transaction( e: &mut Box<dyn crate::database::connection::QueryExecutor>, sql: &str, ) -> (Result<crate::database:` — _Execute `sql` wrapped in an automatic transaction: `BEGIN` … `COMMIT`,_ `(L525-L549)`
+- **[f]** `pub(crate) async fn run_in_transaction( e: &mut Box<dyn crate::database::connection::QueryExecutor>, sql: &str, ) -> (Result<crate` — _Execute `sql` wrapped in an automatic transaction: `BEGIN` … `COMMIT`,_ `(L525-L549)`
   - deps: `QueryExecutor`→`database::connection` · `ResultView`→`database::result_view`
 
 ## `crate::keymap`
@@ -209,19 +242,19 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 ### `src/keymap.rs`
 - **[f]** `pub fn map(state: &State, key: KeyEvent) -> Vec<Action>` _(undocumented)_ `(L6-L28)`
   - deps: `Connections`→`effect` · `Action`→`action` · `Screen`→`state` · `State`→`state`
-- **[f]** `fn map_dialog(dialog: &Dialog, key: KeyEvent, ctrl: bool) -> Vec<Action>` _(undocumented)_ `(L30-L170)`
+- **[f]** `fn map_dialog(dialog: &Dialog, key: KeyEvent, ctrl: bool) -> Vec<Action>` _(undocumented)_ `(L30-L181)`
   - deps: `Action`→`action` · `Dialog`→`state`
-- **[f]** `fn map_connections(state: &State, key: KeyEvent, ctrl: bool) -> Vec<Action>` _(undocumented)_ `(L172-L203)`
+- **[f]** `fn map_connections(state: &State, key: KeyEvent, ctrl: bool) -> Vec<Action>` _(undocumented)_ `(L183-L214)`
   - deps: `Action`→`action` · `State`→`state`
-- **[f]** `fn map_workspace(state: &State, key: KeyEvent, ctrl: bool, alt: bool, shift: bool) -> Vec<Action>` _(undocumented)_ `(L205-L272)`
+- **[f]** `fn map_workspace(state: &State, key: KeyEvent, ctrl: bool, alt: bool, shift: bool) -> Vec<Action>` _(undocumented)_ `(L216-L283)`
   - deps: `Action`→`action` · `Focus`→`state` · `State`→`state`
-- **[f]** `fn map_editor(state: &State, key: KeyEvent, ctrl: bool, alt: bool) -> Vec<Action>` _(undocumented)_ `(L274-L338)`
+- **[f]** `fn map_editor(state: &State, key: KeyEvent, ctrl: bool, alt: bool) -> Vec<Action>` _(undocumented)_ `(L285-L349)`
   - deps: `Action`→`action` · `State`→`state`
-- **[f]** `fn map_explorer(state: &State, key: KeyEvent, ctrl: bool) -> Vec<Action>` _(undocumented)_ `(L340-L399)`
+- **[f]** `fn map_explorer(state: &State, key: KeyEvent, ctrl: bool) -> Vec<Action>` _(undocumented)_ `(L351-L410)`
   - deps: `Action`→`action` · `State`→`state`
-- **[f]** `fn map_results(state: &State, key: KeyEvent, ctrl: bool) -> Vec<Action>` _(undocumented)_ `(L401-L469)`
+- **[f]** `fn map_results(state: &State, key: KeyEvent, ctrl: bool) -> Vec<Action>` _(undocumented)_ `(L412-L482)`
   - deps: `TabKind`→`state::tab` · `Action`→`action` · `Focus`→`state` · `State`→`state`
-- **[f]** `fn map_normal_global(state: &State, key: KeyEvent, ctrl: bool) -> Option<Vec<Action>>` _(undocumented)_ `(L471-L508)`
+- **[f]** `fn map_normal_global(state: &State, key: KeyEvent, ctrl: bool) -> Option<Vec<Action>>` _(undocumented)_ `(L484-L521)`
   - deps: `TabKind`→`state::tab` · `Action`→`action` · `DbMode`→`mode` · `Focus`→`state` · `State`→`state`
 
 ## `crate::main`
@@ -229,19 +262,20 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 ### `src/main.rs`
 - **[#]** `mod action` _(undocumented)_ `(L1-L1)`
 - **[#]** `mod app` _(undocumented)_ `(L2-L2)`
-- **[#]** `mod clipboard` _(undocumented)_ `(L3-L3)`
-- **[#]** `mod completion` _(undocumented)_ `(L4-L4)`
-- **[#]** `mod config` _(undocumented)_ `(L5-L5)`
-- **[#]** `mod database` _(undocumented)_ `(L6-L6)`
-- **[#]** `mod effect` _(undocumented)_ `(L7-L7)`
-- **[#]** `mod keymap` _(undocumented)_ `(L8-L8)`
-- **[#]** `mod mode` _(undocumented)_ `(L9-L9)`
-- **[#]** `mod state` _(undocumented)_ `(L10-L10)`
-- **[#]** `mod storage` _(undocumented)_ `(L11-L11)`
-- **[#]** `mod ui` _(undocumented)_ `(L12-L12)`
-- **[#]** `mod update` _(undocumented)_ `(L13-L13)`
-- **[f]** `async fn main() -> anyhow::Result<()>` _(undocumented)_ `(L18-L35)`
-  - deps: `App`→`app`
+- **[#]** `mod cli` _(undocumented)_ `(L3-L3)`
+- **[#]** `mod clipboard` _(undocumented)_ `(L4-L4)`
+- **[#]** `mod completion` _(undocumented)_ `(L5-L5)`
+- **[#]** `mod config` _(undocumented)_ `(L6-L6)`
+- **[#]** `mod database` _(undocumented)_ `(L7-L7)`
+- **[#]** `mod effect` _(undocumented)_ `(L8-L8)`
+- **[#]** `mod keymap` _(undocumented)_ `(L9-L9)`
+- **[#]** `mod mode` _(undocumented)_ `(L10-L10)`
+- **[#]** `mod state` _(undocumented)_ `(L11-L11)`
+- **[#]** `mod storage` _(undocumented)_ `(L12-L12)`
+- **[#]** `mod ui` _(undocumented)_ `(L13-L13)`
+- **[#]** `mod update` _(undocumented)_ `(L14-L14)`
+- **[f]** `async fn main() -> anyhow::Result<()>` _(undocumented)_ `(L19-L54)`
+  - deps: `Refusal`→`cli` · `App`→`app`
 
 ## `crate::mode`
 
@@ -273,19 +307,21 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 - **[E]** `pub enum NoticeKind` _(undocumented)_ `(L46-L50)`
 - **[S]** `pub struct Notice` _(undocumented)_ `(L53-L57)`
   - deps: `NoticeKind`→`state`
-- **[E]** `pub enum Dialog` _(undocumented)_ `(L60-L124)`
-  - deps: `ConnectionFormState`→`state::connections` · `PaletteState`→`state::palette` · `DbMode`→`mode`
-- **[S]** `pub struct State` _(undocumented)_ `(L126-L148)`
+- **[S]** `pub struct InsertField` — _One editable column in the InsertRow dialog form._ `(L59-L69)`
+  - deps: `Column`→`database::value`
+- **[E]** `pub enum Dialog` _(undocumented)_ `(L72-L145)`
+  - deps: `ConnectionFormState`→`state::connections` · `PaletteState`→`state::palette` · `InsertField`→`state` · `DbMode`→`mode`
+- **[S]** `pub struct State` _(undocumented)_ `(L147-L169)`
   - deps: `ConnectionsState`→`state::connections` · `WorkspaceState`→`state::workspace` · `SavedQuery`→`storage` · `SplitDrag`→`action` · `AppState`→`state` · `Screen`→`state` · `Notice`→`state` · `Dialog`→`state` · `Focus`→`state`
-- **`impl State`** `(L150-L227)`
-- **[f]** `pub fn new( config: &Config, config_path: PathBuf, history_path: PathBuf, saved_queries_path: PathBuf, global_history: Vec<String>` _(undocumented)_ `(L151-L178)`
+- **`impl State`** `(L171-L248)`
+- **[f]** `pub fn new( config: &Config, config_path: PathBuf, history_path: PathBuf, saved_queries_path: PathBuf, global_history: Vec<String>` _(undocumented)_ `(L172-L199)`
   - deps: `ConnectionsState`→`state::connections` · `Connections`→`effect` · `SavedQuery`→`storage` · `AppState`→`state` · `Config`→`config` · `Screen`→`state` · `Focus`→`state`
-- **[f]** `pub fn set_notice(&mut self, kind: NoticeKind, message: impl Into<String>)` _(undocumented)_ `(L180-L190)`
+- **[f]** `pub fn set_notice(&mut self, kind: NoticeKind, message: impl Into<String>)` _(undocumented)_ `(L201-L211)`
   - deps: `NoticeKind`→`state` · `Notice`→`state`
-- **[f]** `pub fn record_global_history(&mut self, query: &str)` _(undocumented)_ `(L192-L203)`
-- **[f]** `pub fn is_busy(&self) -> bool` _(undocumented)_ `(L205-L222)`
+- **[f]** `pub fn record_global_history(&mut self, query: &str)` _(undocumented)_ `(L213-L224)`
+- **[f]** `pub fn is_busy(&self) -> bool` _(undocumented)_ `(L226-L243)`
   - deps: `QueryStatus`→`state::execution`
-- **[f]** `pub fn should_tick(&self) -> bool` _(undocumented)_ `(L224-L226)`
+- **[f]** `pub fn should_tick(&self) -> bool` _(undocumented)_ `(L245-L247)`
 
 ## `crate::storage`
 
@@ -391,37 +427,38 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
   - deps: `DbResult`→`database::error`
 - **[f]** `fn cancel(&self) -> BoxFuture<'static, DbResult<()>>;` _(undocumented)_ `(L10-L10)`
   - deps: `DbResult`→`database::error`
-- **[S]** `pub struct DbCapabilities` — _Per-connection feature flags. The Elm loop and UI gate SQL-specific_ `(L13-L39)`
-- **`impl DbCapabilities`** `(L41-L54)`
-- **[C]** `const POSTGRES` — _Feature set of the PostgreSQL adapter._ `(L42-L53)`
-  - deps: `DbCapabilities`→`database::connection`
-- **[T]** `pub trait Connection` _(undocumented)_ `(L56-L83)`
+- **[S]** `pub struct DbCapabilities` — _Per-connection feature flags. The Elm loop and UI gate SQL-specific_ `(L13-L42)`
+  - deps: `SqlDialect`→`database::sqlgen`
+- **`impl DbCapabilities`** `(L44-L58)`
+- **[C]** `const POSTGRES` — _Feature set of the PostgreSQL adapter._ `(L45-L57)`
+  - deps: `DbCapabilities`→`database::connection` · `SqlDialect`→`database::sqlgen`
+- **[T]** `pub trait Connection` _(undocumented)_ `(L60-L87)`
   - deps: `QueryCanceller`→`database::connection` · `DbCapabilities`→`database::connection` · `QueryExecutor`→`database::connection` · `QueryLanguage`→`database::language` · `Browser`→`database::connection`
-- **[f]** `fn driver_name(&self) -> &'static str;` _(undocumented)_ `(L58-L58)`
-- **[f]** `fn language(&self) -> QueryLanguage` _(undocumented)_ `(L60-L62)`
+- **[f]** `fn driver_name(&self) -> &'static str;` _(undocumented)_ `(L62-L62)`
+- **[f]** `fn language(&self) -> QueryLanguage` _(undocumented)_ `(L64-L66)`
   - deps: `QueryLanguage`→`database::language`
-- **[f]** `fn capabilities(&self) -> DbCapabilities` _(undocumented)_ `(L64-L66)`
+- **[f]** `fn capabilities(&self) -> DbCapabilities` _(undocumented)_ `(L68-L70)`
   - deps: `DbCapabilities`→`database::connection`
-- **[f]** `fn is_alive(&self) -> bool` _(undocumented)_ `(L68-L70)`
-- **[f]** `fn query_canceller(&self) -> Option<Arc<dyn QueryCanceller>>` _(undocumented)_ `(L72-L74)`
+- **[f]** `fn is_alive(&self) -> bool` _(undocumented)_ `(L72-L74)`
+- **[f]** `fn query_canceller(&self) -> Option<Arc<dyn QueryCanceller>>` _(undocumented)_ `(L76-L78)`
   - deps: `QueryCanceller`→`database::connection`
-- **[f]** `fn executor(&self) -> Option<Box<dyn QueryExecutor>>` _(undocumented)_ `(L76-L78)`
+- **[f]** `fn executor(&self) -> Option<Box<dyn QueryExecutor>>` _(undocumented)_ `(L80-L82)`
   - deps: `QueryExecutor`→`database::connection`
-- **[f]** `fn browser(&self) -> Option<Box<dyn Browser>>` _(undocumented)_ `(L80-L82)`
+- **[f]** `fn browser(&self) -> Option<Box<dyn Browser>>` _(undocumented)_ `(L84-L86)`
   - deps: `Browser`→`database::connection`
-- **[T]** `pub trait QueryExecutor` _(undocumented)_ `(L86-L88)`
+- **[T]** `pub trait QueryExecutor` _(undocumented)_ `(L90-L92)`
   - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error`
-- **[f]** `async fn query(&mut self, input: &str) -> DbResult<ResultView>;` _(undocumented)_ `(L87-L87)`
+- **[f]** `async fn query(&mut self, input: &str) -> DbResult<ResultView>;` _(undocumented)_ `(L91-L91)`
   - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error`
-- **[T]** `pub trait Browser` _(undocumented)_ `(L91-L99)`
+- **[T]** `pub trait Browser` _(undocumented)_ `(L95-L103)`
   - deps: `PreviewOptions`→`database::browser` · `QueryResult`→`database::value` · `ResultView`→`database::result_view` · `DbResult`→`database::error` · `Node`→`database::node`
-- **[f]** `async fn children(&mut self, path: &[String]) -> DbResult<Vec<Node>>;` _(undocumented)_ `(L92-L92)`
+- **[f]** `async fn children(&mut self, path: &[String]) -> DbResult<Vec<Node>>;` _(undocumented)_ `(L96-L96)`
   - deps: `DbResult`→`database::error` · `Node`→`database::node`
-- **[f]** `async fn preview(&mut self, path: &[String], opts: &PreviewOptions) -> DbResult<QueryResult>;` _(undocumented)_ `(L94-L94)`
+- **[f]** `async fn preview(&mut self, path: &[String], opts: &PreviewOptions) -> DbResult<QueryResult>;` _(undocumented)_ `(L98-L98)`
   - deps: `PreviewOptions`→`database::browser` · `QueryResult`→`database::value` · `DbResult`→`database::error`
-- **[f]** `async fn describe(&mut self, path: &[String]) -> DbResult<ResultView>;` _(undocumented)_ `(L96-L96)`
+- **[f]** `async fn describe(&mut self, path: &[String]) -> DbResult<ResultView>;` _(undocumented)_ `(L100-L100)`
   - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error`
-- **[f]** `fn sample_query(&self, path: &[String], limit: usize) -> DbResult<String>;` _(undocumented)_ `(L98-L98)`
+- **[f]** `fn sample_query(&self, path: &[String], limit: usize) -> DbResult<String>;` _(undocumented)_ `(L102-L102)`
   - deps: `DbResult`→`database::error`
 
 ## `crate::database::error`
@@ -518,6 +555,37 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 - **[f]** `fn reads_are_allowed()` _(undocumented)_ `(L369-L386)`
 - **[f]** `fn writes_and_junk_are_blocked()` _(undocumented)_ `(L389-L402)`
 
+## `crate::database::sqlgen`
+
+### `src/database/sqlgen.rs`
+> Dialect-aware SQL builders for the inline edit/delete/insert workflows. 
+
+- **[E]** `pub enum SqlDialect` _(undocumented)_ `(L11-L16)`
+- **`impl SqlDialect`** `(L18-L154)`
+- **[f]** `pub fn quote_ident(&self, name: &str) -> String` — _Quote an identifier (column, table, schema)._ `(L19-L27)`
+- **[f]** `pub fn qual_table(&self, path: &[String]) -> String` — _Qualify a table name from an explorer path._ `(L29-L41)`
+- **[f]** `pub fn str_literal(&self, raw: &str) -> String` — _Escape a string as a SQL single-quoted literal._ `(L43-L62)`
+- **[f]** `fn str_escape_char(&self) -> &'static str` _(undocumented)_ `(L64-L69)`
+- **[f]** `pub fn value_literal(&self, value: &Value) -> String` — _Literal for an existing [`Value`] (used for primary-key WHERE clauses)._ `(L71-L81)`
+  - deps: `Value`→`database::value`
+- **[f]** `pub fn cell_literal(&self, raw: &str, is_null: bool, col_type: &str) -> String` — _Literal for a user-typed cell value, informed by the column's type_ `(L83-L102)`
+- **[f]** `pub fn build_update( &self, path: &[String], column: &str, value_sql: &str, pk_conditions: &[(String, String)], ) -> String` — _`UPDATE <table> SET <col> = <value_sql> WHERE <pk = lit AND ...>;`_ `(L104-L118)`
+- **[f]** `pub fn build_delete(&self, path: &[String], pk_conditions: &[(String, String)]) -> String` — _`DELETE FROM <table> WHERE <pk = lit AND ...>;`_ `(L120-L127)`
+- **[f]** `pub fn build_insert(&self, path: &[String], sets: &[(String, String)]) -> String` — _`INSERT INTO <table> (<cols>) VALUES (<literals>);`_ `(L129-L145)`
+- **[f]** `fn pk_where(&self, pk_conditions: &[(String, String)]) -> String` _(undocumented)_ `(L147-L153)`
+- **[f]** `fn is_bool_type(col_type: &str) -> bool` — _Type-name sniffing shared by all three dialects. Callers pass whatever_ `(L156-L161)`
+- **[f]** `fn is_numeric_type(col_type: &str) -> bool` _(undocumented)_ `(L163-L176)`
+- **[#]** `mod tests` _(undocumented)_ `(L179-L243)`
+  - deps: `SqlDialect`→`database::sqlgen`
+- **[f]** `fn qual_table_per_dialect()` _(undocumented)_ `(L183-L192)`
+  - deps: `SqlDialect`→`database::sqlgen`
+- **[f]** `fn string_literals_escape()` _(undocumented)_ `(L195-L199)`
+  - deps: `SqlDialect`→`database::sqlgen`
+- **[f]** `fn cell_literal_respects_types()` _(undocumented)_ `(L202-L220)`
+  - deps: `SqlDialect`→`database::sqlgen`
+- **[f]** `fn build_update_delete_insert()` _(undocumented)_ `(L223-L242)`
+  - deps: `SqlDialect`→`database::sqlgen`
+
 ## `crate::database::value`
 
 ### `src/database/value.rs`
@@ -526,15 +594,14 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 - **[S]** `pub struct QueryResult` _(undocumented)_ `(L18-L26)`
   - deps: `ForeignKeyRef`→`database::value` · `Column`→`database::value` · `Value`→`database::value`
 - **[E]** `pub enum Value` _(undocumented)_ `(L29-L43)`
-- **`impl Value`** `(L45-L120)`
+- **`impl Value`** `(L45-L110)`
 - **[f]** `pub fn to_pretty_string(&self) -> String` — _Detailed, human-friendly text representation (pretty-prints JSON when valid)._ `(L46-L71)`
   - deps: `Value`→`database::value`
 - **[f]** `pub fn to_json_value(&self) -> serde_json::Value` — _Convert to a `serde_json::Value` for JSON export and row inspection._ `(L73-L99)`
   - deps: `Value`→`database::value`
 - **[f]** `pub fn to_csv_string(&self) -> String` — _Raw string representation suitable for CSV export (NULL becomes empty string)._ `(L101-L107)`
-- **[f]** `pub fn to_sql_literal(&self) -> String` — _Format as a safe SQL literal for generated WHERE clauses (FK jump, UPDATE/DELETE)._ `(L109-L119)`
-- **`impl fmt::Display for Value`** `(L122-L147)`
-- **[f]** `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result` _(undocumented)_ `(L123-L146)`
+- **`impl fmt::Display for Value`** `(L112-L137)`
+- **[f]** `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result` _(undocumented)_ `(L113-L136)`
 
 ## `crate::state::connections`
 
@@ -597,7 +664,7 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
   - deps: `ResultView`→`database::result_view` · `SortDir`→`database::browser` · `Column`→`database::value`
 - **`impl Default for DataViewerState`** `(L33-L54)`
 - **[f]** `fn default() -> Self` _(undocumented)_ `(L34-L53)`
-- **`impl DataViewerState`** `(L56-L331)`
+- **`impl DataViewerState`** `(L56-L334)`
 - **[f]** `pub fn begin(&mut self) -> u64` _(undocumented)_ `(L57-L62)`
 - **[f]** `pub fn set_view(&mut self, view: ResultView, has_more: bool)` _(undocumented)_ `(L64-L72)`
   - deps: `ResultView`→`database::result_view`
@@ -638,8 +705,8 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
   - deps: `ForeignKeyRef`→`database::value` · `ResultView`→`database::result_view` · `Value`→`database::value`
 - **[f]** `pub fn fk_for_column(&self, col_name: &str) -> Option<&ForeignKeyRef>` _(undocumented)_ `(L307-L312)`
   - deps: `ForeignKeyRef`→`database::value` · `ResultView`→`database::result_view`
-- **[f]** `pub fn pk_conditions_for_selected_row(&self) -> Option<Vec<(String, String)>>` _(undocumented)_ `(L314-L330)`
-  - deps: `ResultView`→`database::result_view`
+- **[f]** `pub fn pk_conditions_for_selected_row(&self) -> Option<Vec<(String, Value)>>` — _Primary-key column names + raw values of the selected row, ready to_ `(L314-L333)`
+  - deps: `ResultView`→`database::result_view` · `Value`→`database::value`
 
 ## `crate::state::execution`
 
@@ -1040,14 +1107,22 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `PgParams`→`config` · `Config`→`config`
 - **[f]** `fn save_round_trip_keeps_projects_and_drops_legacy()` _(undocumented)_ `(L1209-L1240)`
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `PgParams`→`config` · `Project`→`config` · `Config`→`config`
+- **[f]** `fn insert_row_submit_builds_dialect_aware_insert()` _(undocumented)_ `(L1243-L1303)`
+  - deps: `DbCapabilities`→`database::connection` · `InsertField`→`state` · `Action`→`action` · `Effect`→`effect` · `DbMode`→`mode` · `Dialog`→`state`
+- **[f]** `fn insert_row_submit_without_values_is_refused()` _(undocumented)_ `(L1306-L1338)`
+  - deps: `DbCapabilities`→`database::connection` · `InsertField`→`state` · `Action`→`action` · `DbMode`→`mode` · `Dialog`→`state`
+- **[f]** `fn open_edit_cell_mysql_table_preview_opens_dialog_with_backtick_sql()` _(undocumented)_ `(L1341-L1411)`
+  - deps: `DbCapabilities`→`database::connection` · `QueryResult`→`database::value` · `SqlDialect`→`database::sqlgen` · `Action`→`action` · `Column`→`database::value` · `Dialog`→`state` · `Value`→`database::value`
 
 ## `crate::update::viewer`
 
 ### `src/update/viewer.rs`
 > Action handlers for the viewer domain, split out of the `update()` dispatcher in `src/update.rs`.
 
-- **[f]** `pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>>` _(undocumented)_ `(L13-L714)`
-  - deps: `NoticeKind`→`state` · `TabKind`→`state::tab` · `Action`→`action` · `Effect`→`effect` · `DbMode`→`mode` · `Dialog`→`state` · `Value`→`database::value` · `Focus`→`state` · `State`→`state`
+- **[f]** `fn active_field_mut(dialog: &mut Option<Dialog>) -> Option<&mut InsertField>` — _Mutable reference to the field currently focused in the Insert-Row dialog._ `(L11-L17)`
+  - deps: `InsertField`→`state` · `Dialog`→`state`
+- **[f]** `pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>>` _(undocumented)_ `(L19-L937)`
+  - deps: `InsertField`→`state` · `ResultView`→`database::result_view` · `NoticeKind`→`state` · `TabKind`→`state::tab` · `Action`→`action` · `Effect`→`effect` · `DbMode`→`mode` · `Dialog`→`state` · `Value`→`database::value` · `Focus`→`state` +1
 
 ## `crate::database::adapters::mongo`
 
@@ -1198,48 +1273,50 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 - **`impl MySqlConnection`** `(L74-L127)`
 - **[f]** `pub async fn connect(params: &MySqlParams) -> DbResult<Box<dyn Connection>>` _(undocumented)_ `(L75-L126)`
   - deps: `MySqlParams`→`config` · `Connection`→`database::connection` · `DbResult`→`database::error` · `DbError`→`database::error`
-- **`impl Connection for MySqlConnection`** `(L129-L169)`
+- **`impl Connection for MySqlConnection`** `(L129-L170)`
 - **[f]** `fn driver_name(&self) -> &'static str` _(undocumented)_ `(L130-L132)`
 - **[f]** `fn language(&self) -> QueryLanguage` _(undocumented)_ `(L134-L136)`
   - deps: `QueryLanguage`→`database::language`
-- **[f]** `fn capabilities(&self) -> DbCapabilities` _(undocumented)_ `(L138-L150)`
-  - deps: `DbCapabilities`→`database::connection`
-- **[f]** `fn is_alive(&self) -> bool` _(undocumented)_ `(L152-L154)`
-- **[f]** `fn executor(&self) -> Option<Box<dyn QueryExecutor>>` _(undocumented)_ `(L156-L161)`
+- **[f]** `fn capabilities(&self) -> DbCapabilities` _(undocumented)_ `(L138-L151)`
+  - deps: `DbCapabilities`→`database::connection` · `SqlDialect`→`database::sqlgen`
+- **[f]** `fn is_alive(&self) -> bool` _(undocumented)_ `(L153-L155)`
+- **[f]** `fn executor(&self) -> Option<Box<dyn QueryExecutor>>` _(undocumented)_ `(L157-L162)`
   - deps: `QueryExecutor`→`database::connection` · `MySqlExecutor`→`database::adapters::mysql::executor`
-- **[f]** `fn browser(&self) -> Option<Box<dyn Browser>>` _(undocumented)_ `(L163-L168)`
+- **[f]** `fn browser(&self) -> Option<Box<dyn Browser>>` _(undocumented)_ `(L164-L169)`
   - deps: `MySqlBrowser`→`database::adapters::mysql::browser` · `Browser`→`database::connection`
-- **[f]** `fn decode_mysql_value(value: &MySqlValue, col_type: &str, binary: bool) -> Value` — _Decode one wire value using the column type name for BLOB heuristics._ `(L171-L223)`
+- **[f]** `fn decode_mysql_value(value: &MySqlValue, col_type: &str, binary: bool) -> Value` — _Decode one wire value using the column type name for BLOB heuristics._ `(L172-L224)`
   - deps: `Value`→`database::value`
-- **[f]** `fn parse_typed_text(s: &str, col_type: &str) -> Value` — _Type a raw text-protocol string according to the column type name_ `(L225-L257)`
+- **[f]** `fn parse_typed_text(s: &str, col_type: &str) -> Value` — _Type a raw text-protocol string according to the column type name_ `(L226-L258)`
   - deps: `Value`→`database::value`
-- **[f]** `fn escape_mysql_str(s: &str) -> String` — _Escape a string for interpolation into a MySQL single-quoted literal_ `(L259-L277)`
-- **[f]** `pub(super) fn sql_str(s: &str) -> String` — _Single-quoted, escaped SQL string literal._ `(L279-L282)`
-- **[f]** `fn type_label(ty: mysql_common::constants::ColumnType) -> String` — _Turn `MYSQL_TYPE_VARCHAR`-style debug names into friendlier SQL type labels._ `(L284-L289)`
-- **[f]** `pub(super) fn bind_params(sql: &str, params: &[&str]) -> String` — _Replace `?` placeholders (left to right, outside quoted sections) with_ `(L291-L649)`
-  - deps: `MySqlConnection`→`database::adapters::mysql` · `MySqlParams`→`config` · `ResultView`→`database::result_view` · `DbResult`→`database::error` · `Column`→`database::value` · `Value`→`database::value`
-- **[f]** `async fn run_read_limited( conn: &mut mysql_async::Conn, sql: &str, params: &[&str], max_rows: usize, ) -> DbResult<(Vec<Column>, ` — _Shared helper: run a read query and collect up to `max_rows` rows._ `(L348-L356)`
+- **[f]** `fn escape_mysql_str(s: &str) -> String` — _Escape a string for interpolation into a MySQL single-quoted literal_ `(L260-L278)`
+- **[f]** `pub(super) fn sql_str(s: &str) -> String` — _Single-quoted, escaped SQL string literal._ `(L280-L283)`
+- **[f]** `fn type_label(ty: mysql_common::constants::ColumnType) -> String` — _Turn `MYSQL_TYPE_VARCHAR`-style debug names into friendlier SQL type labels._ `(L285-L290)`
+- **[f]** `pub(super) fn bind_params(sql: &str, params: &[&str]) -> String` — _Replace `?` placeholders (left to right, outside quoted sections) with_ `(L292-L697)`
+  - deps: `MySqlConnection`→`database::adapters::mysql` · `PreviewOptions`→`database::browser` · `MySqlParams`→`config` · `ResultView`→`database::result_view` · `DbResult`→`database::error` · `Column`→`database::value` · `Value`→`database::value`
+- **[f]** `async fn run_read_limited( conn: &mut mysql_async::Conn, sql: &str, params: &[&str], max_rows: usize, ) -> DbResult<(Vec<Column>, ` — _Shared helper: run a read query and collect up to `max_rows` rows._ `(L349-L357)`
   - deps: `DbResult`→`database::error` · `Column`→`database::value` · `Value`→`database::value`
-- **[f]** `async fn run_read( conn: &mut mysql_async::Conn, sql: &str, params: &[&str], ) -> DbResult<(Vec<Column>, Vec<Vec<Value>>, bool)>` — _`run_read_limited` capped at the global read limit._ `(L391-L403)`
+- **[f]** `async fn run_read( conn: &mut mysql_async::Conn, sql: &str, params: &[&str], ) -> DbResult<(Vec<Column>, Vec<Vec<Value>>, bool)>` — _`run_read_limited` capped at the global read limit._ `(L392-L404)`
   - deps: `DbResult`→`database::error` · `Column`→`database::value` · `Value`→`database::value`
-- **[f]** `fn decode_row(row: &Row, types: &[String], binary_flags: &[bool]) -> Vec<Value>` _(undocumented)_ `(L400-L403)`
+- **[f]** `fn decode_row(row: &Row, types: &[String], binary_flags: &[bool]) -> Vec<Value>` _(undocumented)_ `(L401-L404)`
   - deps: `Value`→`database::value`
-- **[f]** `fn is_binary_wire(col_type: &str, charset: u16) -> bool` — _A wire column is genuine binary data only when its type is blob/binary_ `(L411-L416)`
-- **[C]** `const BINARY_CHARSET_ID` _(undocumented)_ `(L416-L416)`
-- **[f]** `fn first_word(sql: &str) -> Option<String>` — _First significant word of the statement (uppercased), skipping leading_ `(L420-L423)`
-- **[f]** `pub(super) fn first_keyword(sql: &str) -> Option<&'static str>` — _Classify a statement's leading keyword for summary messages._ `(L444-L479)`
-- **[f]** `fn is_read_sql(sql: &str) -> bool` — _True when the statement produces a result set (grid) instead of an_ `(L465-L479)`
-- **[#]** `mod tests` _(undocumented)_ `(L478-L479)`
-- **[f]** `fn read_detection()` _(undocumented)_ `(L482-L483)`
-- **[f]** `fn decodes_common_wire_values()` _(undocumented)_ `(L494-L498)`
+- **[f]** `fn is_binary_wire(col_type: &str, charset: u16) -> bool` — _A wire column is genuine binary data only when its type is blob/binary_ `(L412-L417)`
+- **[C]** `const BINARY_CHARSET_ID` _(undocumented)_ `(L417-L417)`
+- **[f]** `fn first_word(sql: &str) -> Option<String>` — _First significant word of the statement (uppercased), skipping leading_ `(L421-L424)`
+- **[f]** `pub(super) fn first_keyword(sql: &str) -> Option<&'static str>` — _Classify a statement's leading keyword for summary messages._ `(L445-L480)`
+- **[f]** `fn is_read_sql(sql: &str) -> bool` — _True when the statement produces a result set (grid) instead of an_ `(L466-L480)`
+- **[#]** `mod tests` _(undocumented)_ `(L479-L480)`
+- **[f]** `fn read_detection()` _(undocumented)_ `(L483-L484)`
+- **[f]** `fn decodes_common_wire_values()` _(undocumented)_ `(L495-L499)`
   - deps: `Value`→`database::value`
-- **[f]** `fn escapes_and_binds_params()` _(undocumented)_ `(L578-L586)`
-- **[#]** `mod smoke_tests` _(undocumented)_ `(L590-L649)`
-  - deps: `MySqlConnection`→`database::adapters::mysql` · `MySqlParams`→`config` · `ResultView`→`database::result_view` · `Value`→`database::value`
-- **[f]** `fn params() -> MySqlParams` _(undocumented)_ `(L595-L606)`
+- **[f]** `fn escapes_and_binds_params()` _(undocumented)_ `(L579-L587)`
+- **[#]** `mod smoke_tests` _(undocumented)_ `(L591-L697)`
+  - deps: `MySqlConnection`→`database::adapters::mysql` · `PreviewOptions`→`database::browser` · `MySqlParams`→`config` · `ResultView`→`database::result_view` · `Value`→`database::value`
+- **[f]** `fn params() -> MySqlParams` _(undocumented)_ `(L596-L607)`
   - deps: `MySqlParams`→`config`
-- **[f]** `async fn create_write_read_roundtrip()` _(undocumented)_ `(L613-L648)`
+- **[f]** `async fn create_write_read_roundtrip()` _(undocumented)_ `(L614-L649)`
   - deps: `MySqlConnection`→`database::adapters::mysql` · `ResultView`→`database::result_view` · `Value`→`database::value`
+- **[f]** `async fn preview_reports_primary_keys()` _(undocumented)_ `(L656-L696)`
+  - deps: `MySqlConnection`→`database::adapters::mysql` · `PreviewOptions`→`database::browser`
 
 ## `crate::database::adapters::postgres`
 
@@ -1392,25 +1469,25 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 - **`impl SqliteConnection`** `(L73-L108)`
 - **[f]** `pub async fn connect(params: &SqliteParams) -> DbResult<Box<dyn Connection>>` _(undocumented)_ `(L74-L107)`
   - deps: `SqliteParams`→`config` · `Connection`→`database::connection` · `DbResult`→`database::error` · `DbError`→`database::error`
-- **`impl Connection for SqliteConnection`** `(L110-L151)`
+- **`impl Connection for SqliteConnection`** `(L110-L152)`
 - **[f]** `fn driver_name(&self) -> &'static str` _(undocumented)_ `(L111-L113)`
 - **[f]** `fn language(&self) -> QueryLanguage` _(undocumented)_ `(L115-L117)`
   - deps: `QueryLanguage`→`database::language`
-- **[f]** `fn capabilities(&self) -> DbCapabilities` _(undocumented)_ `(L119-L131)`
-  - deps: `DbCapabilities`→`database::connection`
-- **[f]** `fn is_alive(&self) -> bool` _(undocumented)_ `(L133-L135)`
-- **[f]** `fn executor(&self) -> Option<Box<dyn QueryExecutor>>` _(undocumented)_ `(L137-L142)`
+- **[f]** `fn capabilities(&self) -> DbCapabilities` _(undocumented)_ `(L119-L132)`
+  - deps: `DbCapabilities`→`database::connection` · `SqlDialect`→`database::sqlgen`
+- **[f]** `fn is_alive(&self) -> bool` _(undocumented)_ `(L134-L136)`
+- **[f]** `fn executor(&self) -> Option<Box<dyn QueryExecutor>>` _(undocumented)_ `(L138-L143)`
   - deps: `SqliteExecutor`→`database::adapters::sqlite::executor` · `QueryExecutor`→`database::connection`
-- **[f]** `fn browser(&self) -> Option<Box<dyn Browser>>` _(undocumented)_ `(L144-L150)`
+- **[f]** `fn browser(&self) -> Option<Box<dyn Browser>>` _(undocumented)_ `(L145-L151)`
   - deps: `SqliteBrowser`→`database::adapters::sqlite::browser` · `Browser`→`database::connection`
-- **[f]** `pub(super) fn quote_ident(name: &str) -> String` — _Quote an identifier for SQLite (double quotes, doubled to escape)._ `(L153-L156)`
-- **[f]** `pub(super) fn decode_value(value: rusqlite::types::Value) -> Value` — _Decode one wire value._ `(L158-L168)`
+- **[f]** `pub(super) fn quote_ident(name: &str) -> String` — _Quote an identifier for SQLite (double quotes, doubled to escape)._ `(L154-L157)`
+- **[f]** `pub(super) fn decode_value(value: rusqlite::types::Value) -> Value` — _Decode one wire value._ `(L159-L169)`
   - deps: `Value`→`database::value`
-- **[f]** `pub(super) fn is_read_sql(sql: &str) -> bool` — _True when the statement produces a result set (grid) instead of an_ `(L170-L183)`
-- **[f]** `pub(super) fn first_keyword(sql: &str) -> Option<&'static str>` — _Classify a statement's leading keyword for summary messages._ `(L185-L207)`
-- **[#]** `mod smoke_tests` _(undocumented)_ `(L210-L257)`
+- **[f]** `pub(super) fn is_read_sql(sql: &str) -> bool` — _True when the statement produces a result set (grid) instead of an_ `(L171-L184)`
+- **[f]** `pub(super) fn first_keyword(sql: &str) -> Option<&'static str>` — _Classify a statement's leading keyword for summary messages._ `(L186-L208)`
+- **[#]** `mod smoke_tests` _(undocumented)_ `(L211-L258)`
   - deps: `SqliteConnection`→`database::adapters::sqlite` · `SqliteParams`→`config` · `ResultView`→`database::result_view` · `Value`→`database::value`
-- **[f]** `async fn create_write_read_roundtrip()` _(undocumented)_ `(L217-L256)`
+- **[f]** `async fn create_write_read_roundtrip()` _(undocumented)_ `(L218-L257)`
   - deps: `SqliteConnection`→`database::adapters::sqlite` · `SqliteParams`→`config` · `ResultView`→`database::result_view` · `Value`→`database::value`
 
 ## `crate::ui::screens::connections`
@@ -1423,34 +1500,36 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 ## `crate::ui::screens::dialogs`
 
 ### `src/ui/screens/dialogs.rs`
-- **[f]** `pub fn render(frame: &mut Frame, state: &State)` _(undocumented)_ `(L15-L90)`
+- **[f]** `pub fn render(frame: &mut Frame, state: &State)` _(undocumented)_ `(L14-L93)`
   - deps: `Project`→`config` · `Dialog`→`state` · `State`→`state`
-- **[f]** `fn render_connection_form(frame: &mut Frame, area: Rect, form: &ConnectionFormState)` _(undocumented)_ `(L92-L182)`
+- **[f]** `fn render_connection_form(frame: &mut Frame, area: Rect, form: &ConnectionFormState)` _(undocumented)_ `(L95-L185)`
   - deps: `ConnectionFormState`→`state::connections` · `Connection`→`database::connection`
-- **[f]** `fn render_url_import(frame: &mut Frame, area: Rect, url: &str, error: Option<&str>)` _(undocumented)_ `(L184-L211)`
-- **[f]** `fn render_palette(frame: &mut Frame, area: Rect, pal: &PaletteState)` _(undocumented)_ `(L213-L306)`
+- **[f]** `fn render_url_import(frame: &mut Frame, area: Rect, url: &str, error: Option<&str>)` _(undocumented)_ `(L187-L214)`
+- **[f]** `fn render_palette(frame: &mut Frame, area: Rect, pal: &PaletteState)` _(undocumented)_ `(L216-L309)`
   - deps: `PaletteState`→`state::palette`
-- **[f]** `fn render_delete_confirm(frame: &mut Frame, area: Rect, name: &str)` _(undocumented)_ `(L308-L336)`
+- **[f]** `fn render_delete_confirm(frame: &mut Frame, area: Rect, name: &str)` _(undocumented)_ `(L311-L339)`
   - deps: `Connection`→`database::connection`
-- **[f]** `fn render_project_form( frame: &mut Frame, area: Rect, name: &str, error: Option<&str>, title: &str, )` _(undocumented)_ `(L338-L371)`
+- **[f]** `fn render_project_form( frame: &mut Frame, area: Rect, name: &str, error: Option<&str>, title: &str, )` _(undocumented)_ `(L341-L374)`
   - deps: `Project`→`config`
-- **[f]** `fn render_delete_project_confirm(frame: &mut Frame, area: Rect, name: &str, conn_count: usize)` _(undocumented)_ `(L373-L413)`
+- **[f]** `fn render_delete_project_confirm(frame: &mut Frame, area: Rect, name: &str, conn_count: usize)` _(undocumented)_ `(L376-L416)`
   - deps: `Project`→`config`
-- **[f]** `fn render_edit_cell( frame: &mut Frame, area: Rect, schema: &str, table: &str, column: &str, pg_type: &str, value: &str, is_null: ` _(undocumented)_ `(L416-L460)`
-- **[f]** `fn render_delete_row_confirm(frame: &mut Frame, area: Rect, sql: &str)` _(undocumented)_ `(L462-L487)`
-- **[f]** `fn render_mode_switch_confirm(frame: &mut Frame, area: Rect, target: crate::mode::DbMode)` _(undocumented)_ `(L489-L517)`
+- **[f]** `fn render_edit_cell( frame: &mut Frame, area: Rect, path: &[String], column: &str, col_type: &str, value: &str, is_null: bool, sql` _(undocumented)_ `(L419-L460)`
+- **[f]** `fn render_insert_row( frame: &mut Frame, area: Rect, path: &[String], fields: &[InsertField], active: usize, )` _(undocumented)_ `(L462-L514)`
+  - deps: `InsertField`→`state`
+- **[f]** `fn render_delete_row_confirm(frame: &mut Frame, area: Rect, sql: &str)` _(undocumented)_ `(L516-L541)`
+- **[f]** `fn render_mode_switch_confirm(frame: &mut Frame, area: Rect, target: crate::mode::DbMode)` _(undocumented)_ `(L543-L571)`
   - deps: `DbMode`→`mode`
-- **[f]** `fn render_destructive_confirm(frame: &mut Frame, area: Rect, sql: &str, reason: &str)` _(undocumented)_ `(L519-L548)`
-- **[f]** `fn render_inspect(frame: &mut Frame, area: Rect, title: &str, content: &str, scroll: u16)` _(undocumented)_ `(L550-L573)`
-- **[f]** `fn render_export_prompt(frame: &mut Frame, area: Rect, path: &str, error: Option<&str>)` _(undocumented)_ `(L575-L602)`
-- **[f]** `fn render_save_query_prompt(frame: &mut Frame, area: Rect, name: &str, error: Option<&str>)` _(undocumented)_ `(L604-L631)`
-- **[f]** `fn render_filter_prompt(frame: &mut Frame, area: Rect, value: &str)` _(undocumented)_ `(L633-L658)`
-- **[f]** `fn render_help(frame: &mut Frame, area: Rect, state: &State)` _(undocumented)_ `(L660-L675)`
+- **[f]** `fn render_destructive_confirm(frame: &mut Frame, area: Rect, sql: &str, reason: &str)` _(undocumented)_ `(L573-L602)`
+- **[f]** `fn render_inspect(frame: &mut Frame, area: Rect, title: &str, content: &str, scroll: u16)` _(undocumented)_ `(L604-L627)`
+- **[f]** `fn render_export_prompt(frame: &mut Frame, area: Rect, path: &str, error: Option<&str>)` _(undocumented)_ `(L629-L656)`
+- **[f]** `fn render_save_query_prompt(frame: &mut Frame, area: Rect, name: &str, error: Option<&str>)` _(undocumented)_ `(L658-L685)`
+- **[f]** `fn render_filter_prompt(frame: &mut Frame, area: Rect, value: &str)` _(undocumented)_ `(L687-L712)`
+- **[f]** `fn render_help(frame: &mut Frame, area: Rect, state: &State)` _(undocumented)_ `(L714-L729)`
   - deps: `State`→`state`
-- **[f]** `fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>>` _(undocumented)_ `(L677-L760)`
+- **[f]** `fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>>` _(undocumented)_ `(L731-L814)`
   - deps: `Focus`→`state`
-- **[f]** `fn section(title: &str) -> Line<'static>` _(undocumented)_ `(L762-L767)`
-- **[f]** `fn kv(key: &str, desc: &str) -> Line<'static>` _(undocumented)_ `(L769-L774)`
+- **[f]** `fn section(title: &str) -> Line<'static>` _(undocumented)_ `(L816-L821)`
+- **[f]** `fn kv(key: &str, desc: &str) -> Line<'static>` _(undocumented)_ `(L823-L828)`
 
 ## `crate::ui::screens::workspace`
 
@@ -1458,9 +1537,9 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 - **[S]** `pub struct WorkspaceRects` _(undocumented)_ `(L19-L28)`
 - **[f]** `pub fn compute_layout(area: Rect, state: &State) -> WorkspaceRects` — _Shared pure layout computation used by both rendering and mouse hit-testing._ `(L30-L97)`
   - deps: `WorkspaceRects`→`ui::screens::workspace` · `TabKind`→`state::tab` · `Focus`→`state` · `State`→`state`
-- **[f]** `pub fn render(frame: &mut Frame, state: &State)` _(undocumented)_ `(L99-L211)`
+- **[f]** `pub fn render(frame: &mut Frame, state: &State)` _(undocumented)_ `(L99-L214)`
   - deps: `DbMode`→`mode` · `Focus`→`state` · `State`→`state`
-- **[f]** `fn hint_line<'a>(key: &'a str, desc: &'a str) -> Line<'a>` _(undocumented)_ `(L213-L218)`
+- **[f]** `fn hint_line<'a>(key: &'a str, desc: &'a str) -> Line<'a>` _(undocumented)_ `(L216-L221)`
 
 ## `crate::ui::views::document`
 
@@ -1545,14 +1624,14 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
   - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error` · `Value`→`database::value`
 - **[f]** `fn sample_query(&self, path: &[String], limit: usize) -> DbResult<String>` _(undocumented)_ `(L208-L216)`
   - deps: `DbResult`→`database::error` · `DbError`→`database::error`
-- **`impl MySqlBrowser`** `(L219-L333)`
+- **`impl MySqlBrowser`** `(L219-L338)`
 - **[f]** `async fn list_tables(&mut self) -> DbResult<Vec<Node>>` _(undocumented)_ `(L220-L249)`
   - deps: `DbResult`→`database::error` · `Value`→`database::value` · `Node`→`database::node`
 - **[f]** `async fn list_columns(&mut self, table: &str) -> DbResult<Vec<Node>>` _(undocumented)_ `(L251-L284)`
   - deps: `DbResult`→`database::error` · `NodeKind`→`database::node` · `Column`→`database::value` · `Value`→`database::value` · `Node`→`database::node`
-- **[f]** `async fn fetch_primary_keys(&mut self, table: &str) -> DbResult<Vec<String>>` _(undocumented)_ `(L286-L304)`
+- **[f]** `async fn fetch_primary_keys(&mut self, table: &str) -> DbResult<Vec<String>>` _(undocumented)_ `(L286-L309)`
   - deps: `DbResult`→`database::error` · `Value`→`database::value`
-- **[f]** `async fn fetch_foreign_keys(&mut self, table: &str) -> DbResult<Vec<ForeignKeyRef>>` _(undocumented)_ `(L306-L332)`
+- **[f]** `async fn fetch_foreign_keys(&mut self, table: &str) -> DbResult<Vec<ForeignKeyRef>>` _(undocumented)_ `(L311-L337)`
   - deps: `ForeignKeyRef`→`database::value` · `DbResult`→`database::error` · `Value`→`database::value`
 
 ## `crate::database::adapters::mysql::executor`
@@ -1621,15 +1700,12 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 - **[f]** `pub fn build_preview_sql( schema: &str, table: &str, select_list: &str, opts: &PreviewOptions, ) -> String` — _Build a preview SELECT statement fetching `opts.limit + 1` rows so the caller can_ `(L83-L115)`
   - deps: `PreviewOptions`→`database::browser`
 - **[f]** `pub fn build_sample_query(schema: &str, table: &str, limit: usize) -> String` — _Generate a friendly sample query for opening a table in a query tab._ `(L117-L125)`
-- **[f]** `pub fn format_cell_sql(raw: &str, is_null: bool, pg_type: &str) -> String` — _Format a user-entered cell value as a SQL expression (supports explicit NULL)._ `(L127-L148)`
-- **[f]** `pub fn build_update_sql( schema: &str, table: &str, column: &str, value_sql: &str, pk_conditions: &[(String, String)], ) -> String` — _Build an `UPDATE` SQL statement scoped to exact primary key column values._ `(L150-L171)`
-- **[f]** `pub fn build_delete_sql(schema: &str, table: &str, pk_conditions: &[(String, String)]) -> String` — _Build a `DELETE` SQL statement scoped to exact primary key column values._ `(L173-L186)`
-- **[f]** `pub fn build_explain_sql(sql: &str) -> String` — _Build an `EXPLAIN (ANALYZE, BUFFERS)` query for a single SQL statement._ `(L188-L192)`
-- **[#]** `mod tests` _(undocumented)_ `(L195-L233)`
+- **[f]** `pub fn build_explain_sql(sql: &str) -> String` — _Build an `EXPLAIN (ANALYZE, BUFFERS)` query for a single SQL statement._ `(L130-L134)`
+- **[#]** `mod tests` _(undocumented)_ `(L137-L175)`
   - deps: `PreviewOptions`→`database::browser` · `SortDir`→`database::browser`
-- **[f]** `fn quotes_identifiers_with_embedded_quotes()` _(undocumented)_ `(L200-L203)`
-- **[f]** `fn casts_unsupported_types_to_text()` _(undocumented)_ `(L206-L217)`
-- **[f]** `fn builds_preview_sql_with_single_limit_plus_one()` _(undocumented)_ `(L220-L232)`
+- **[f]** `fn quotes_identifiers_with_embedded_quotes()` _(undocumented)_ `(L142-L145)`
+- **[f]** `fn casts_unsupported_types_to_text()` _(undocumented)_ `(L148-L159)`
+- **[f]** `fn builds_preview_sql_with_single_limit_plus_one()` _(undocumented)_ `(L162-L174)`
   - deps: `PreviewOptions`→`database::browser` · `SortDir`→`database::browser`
 
 ## `crate::database::adapters::postgres::sql_split`
@@ -1738,18 +1814,18 @@ _Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies
 _Project types most often referenced by other items:_
 
 - `DbResult` ×127 — defined in `crate::database::error`
-- `Value` ×92 — defined in `crate::database::value`
-- `ResultView` ×76 — defined in `crate::database::result_view`
+- `Value` ×97 — defined in `crate::database::value`
+- `ResultView` ×79 — defined in `crate::database::result_view`
 - `DbError` ×63 — defined in `crate::database::error`
-- `Action` ×59 — defined in `crate::action`
+- `Action` ×62 — defined in `crate::action`
 - `State` ×54 — defined in `crate::state`
-- `Column` ×46 — defined in `crate::database::value`
-- `QueryResult` ×44 — defined in `crate::database::value`
-- `Connection` ×44 — defined in `crate::database::connection`
-- `DbCapabilities` ×40 — defined in `crate::database::connection`
-- `QueryLanguage` ×40 — defined in `crate::database::language`
+- `Column` ×48 — defined in `crate::database::value`
+- `QueryResult` ×46 — defined in `crate::database::value`
+- `Connection` ×45 — defined in `crate::database::connection`
+- `DbCapabilities` ×43 — defined in `crate::database::connection`
+- `QueryLanguage` ×41 — defined in `crate::database::language`
 - `Node` ×36 — defined in `crate::database::node`
-- `Effect` ×35 — defined in `crate::effect`
+- `Effect` ×36 — defined in `crate::effect`
+- `DbMode` ×31 — defined in `crate::mode`
 - `Focus` ×29 — defined in `crate::state`
-- `DbMode` ×25 — defined in `crate::mode`
 

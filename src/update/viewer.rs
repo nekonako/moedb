@@ -3,12 +3,18 @@
 
 use super::{db_caps, open_preview, trigger_page_load, update};
 use crate::action::Action;
-use crate::database::adapters::postgres::projection::{
-    build_delete_sql, build_update_sql, format_cell_sql, quote_ident,
-};
+use crate::database::result_view::ResultView;
 use crate::effect::Effect;
-use crate::state::{Dialog, Focus, NoticeKind, State, TabKind};
+use crate::state::{Dialog, Focus, InsertField, NoticeKind, State, TabKind};
 use std::path::PathBuf;
+
+/// Mutable reference to the field currently focused in the Insert-Row dialog.
+fn active_field_mut(dialog: &mut Option<Dialog>) -> Option<&mut InsertField> {
+    match dialog {
+        Some(Dialog::InsertRow { fields, active, .. }) => fields.get_mut(*active),
+        _ => None,
+    }
+}
 
 pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
     match action {
@@ -379,20 +385,32 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                 .workspace
                 .as_ref()
                 .map(|ws| ws.active_connection().to_string());
-            if !db_caps(state, active_conn.as_deref().unwrap_or("")).foreign_keys {
+            let fk_caps = db_caps(state, active_conn.as_deref().unwrap_or(""));
+            if !fk_caps.foreign_keys {
                 state.set_notice(
                     NoticeKind::Info,
                     "Foreign-key navigation is not supported by this connection",
                 );
                 return Some(vec![]);
             }
+            let Some(dialect) = fk_caps.sql_dialect else {
+                state.set_notice(
+                    NoticeKind::Info,
+                    "Foreign-key navigation requires a SQL dialect",
+                );
+                return Some(vec![]);
+            };
             let jump = state.workspace.as_ref().and_then(|ws| {
                 let tab = ws.active()?;
                 let (fk, val) = tab.viewer.selected_fk()?;
                 if matches!(val, crate::database::Value::Null) {
                     return None;
                 }
-                let filter = format!("{} = {}", quote_ident(&fk.ref_column), val.to_sql_literal());
+                let filter = format!(
+                    "{} = {}",
+                    dialect.quote_ident(&fk.ref_column),
+                    dialect.value_literal(val)
+                );
                 Some((
                     tab.connection_name.clone(),
                     vec![fk.ref_schema.clone(), fk.ref_table.clone()],
@@ -427,23 +445,36 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                 .workspace
                 .as_ref()
                 .map(|ws| ws.active_connection().to_string());
-            if !db_caps(state, active_conn.as_deref().unwrap_or("")).inline_row_editing {
+            let caps = db_caps(state, active_conn.as_deref().unwrap_or(""));
+            if !caps.inline_row_editing {
                 state.set_notice(
                     NoticeKind::Info,
                     "Inline row editing is not supported by this connection",
                 );
                 return Some(vec![]);
             }
+            let Some(dialect) = caps.sql_dialect else {
+                state.set_notice(
+                    NoticeKind::Info,
+                    "Inline row editing requires a SQL dialect",
+                );
+                return Some(vec![]);
+            };
             let edit = state.workspace.as_ref().and_then(|ws| {
                 let tab = ws.active()?;
                 if tab.kind != TabKind::Table {
                     return None;
                 }
-                let path = tab.preview_path.as_ref()?;
-                let [schema, table] = path.as_slice() else {
+                let path = tab.preview_path.clone()?;
+                if path.is_empty() {
                     return None;
-                };
-                let pk_conditions = tab.viewer.pk_conditions_for_selected_row()?;
+                }
+                let pk_conditions = tab
+                    .viewer
+                    .pk_conditions_for_selected_row()?
+                    .into_iter()
+                    .map(|(col, val)| (col, dialect.value_literal(&val)))
+                    .collect::<Vec<_>>();
                 let (col, ty) = tab.viewer.selected_cell_meta()?;
                 let val = tab.viewer.selected_cell_value()?;
                 let is_null = matches!(val, crate::database::Value::Null);
@@ -452,15 +483,23 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                 } else {
                     val.to_string()
                 };
+                let column = col.to_string();
+                let col_type = ty.to_string();
+                let sql_preview = dialect.build_update(
+                    &path,
+                    &column,
+                    &dialect.cell_literal(&value, is_null, &col_type),
+                    &pk_conditions,
+                );
                 Some(Dialog::EditCell {
                     tab_id: tab.id,
-                    schema: schema.clone(),
-                    table: table.clone(),
-                    column: col.to_string(),
-                    pg_type: ty.to_string(),
+                    path,
+                    column,
+                    col_type,
                     value,
                     is_null,
                     pk_conditions,
+                    sql_preview,
                 })
             });
             if let Some(dialog) = edit {
@@ -496,19 +535,17 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
         Action::EditCellSubmit => Some({
             let Some(Dialog::EditCell {
                 tab_id,
-                schema,
-                table,
+                path,
                 column,
-                pg_type,
+                col_type,
                 value,
                 is_null,
                 pk_conditions,
+                ..
             }) = state.dialog.take()
             else {
                 return Some(vec![]);
             };
-            let val_sql = format_cell_sql(&value, is_null, &pg_type);
-            let sql = build_update_sql(&schema, &table, &column, &val_sql, &pk_conditions);
             let Some(ws) = &mut state.workspace else {
                 return Some(vec![]);
             };
@@ -535,8 +572,184 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
             let conn = tab.connection_name.clone();
             let opts = tab.viewer.preview_options();
             let req_id = tab.viewer.begin();
+            // Dialect-aware SQL is built after `viewer.begin()`; building it
+            // cannot fail and the read-only guard already ran, so the spinner
+            // is never left stuck.
+            let dialect = db_caps(state, &conn).sql_dialect.unwrap_or_default();
+            let val_sql = dialect.cell_literal(&value, is_null, &col_type);
+            let sql = dialect.build_update(&path, &column, &val_sql, &pk_conditions);
             state.set_notice(NoticeKind::Info, "Updating row…");
             // Row edits are writes: run them inside an automatic transaction
+            // when the driver supports it.
+            let auto_tx = db_caps(state, &conn).transactions;
+            vec![Effect::RunDmlAndRefresh {
+                connection_name: conn,
+                tab_id,
+                request_id: req_id,
+                name_path,
+                sql,
+                opts,
+                auto_tx,
+            }]
+        }),
+        // ── Insert Row (`i` on a table preview) ─────────────
+        Action::OpenInsertRow => Some({
+            let active_conn = state
+                .workspace
+                .as_ref()
+                .map(|ws| ws.active_connection().to_string());
+            let caps = db_caps(state, active_conn.as_deref().unwrap_or(""));
+            if !caps.inline_row_editing {
+                state.set_notice(
+                    NoticeKind::Info,
+                    "Row insertion is not supported by this connection",
+                );
+                return Some(vec![]);
+            }
+            let opened = state.workspace.as_ref().and_then(|ws| {
+                let tab = ws.active()?;
+                if tab.kind != TabKind::Table {
+                    return None;
+                }
+                let path = tab.preview_path.as_ref()?;
+                if path.is_empty() {
+                    return None;
+                }
+                let Some(ResultView::Grid(g)) = &tab.viewer.view else {
+                    return None;
+                };
+                if g.columns.is_empty() {
+                    return None;
+                }
+                let fields = g
+                    .columns
+                    .iter()
+                    .map(|c| InsertField {
+                        name: c.name.clone(),
+                        col_type: c.data_type.clone(),
+                        input: String::new(),
+                        null: false,
+                    })
+                    .collect();
+                Some(Dialog::InsertRow {
+                    tab_id: tab.id,
+                    path: path.clone(),
+                    fields,
+                    active: 0,
+                })
+            });
+            if let Some(dialog) = opened {
+                state.dialog = Some(dialog);
+            } else {
+                state.set_notice(
+                    NoticeKind::Info,
+                    "Row insert requires a table preview tab with columns",
+                );
+            }
+            vec![]
+        }),
+        Action::InsertRowNextField => Some({
+            if let Some(Dialog::InsertRow { fields, active, .. }) = &mut state.dialog {
+                let len = fields.len();
+                if len > 0 {
+                    *active = (*active + 1) % len;
+                }
+            }
+            vec![]
+        }),
+        Action::InsertRowPrevField => Some({
+            if let Some(Dialog::InsertRow { fields, active, .. }) = &mut state.dialog {
+                let len = fields.len();
+                if len > 0 {
+                    *active = (*active + len - 1) % len;
+                }
+            }
+            vec![]
+        }),
+        Action::InsertRowChar(c) => Some({
+            let target = active_field_mut(&mut state.dialog);
+            if let Some(f) = target {
+                f.input.push(c);
+            }
+            vec![]
+        }),
+        Action::InsertRowBackspace => Some({
+            let target = active_field_mut(&mut state.dialog);
+            if let Some(f) = target {
+                f.input.pop();
+            }
+            vec![]
+        }),
+        Action::InsertRowToggleNull => Some({
+            let target = active_field_mut(&mut state.dialog);
+            if let Some(f) = target {
+                f.null = !f.null;
+            }
+            vec![]
+        }),
+        Action::InsertRowSubmit => Some({
+            let Some(Dialog::InsertRow {
+                tab_id,
+                path,
+                fields,
+                ..
+            }) = state.dialog.take()
+            else {
+                return Some(vec![]);
+            };
+            // Refuse empty forms BEFORE touching viewer state so no effect is
+            // needed and the spinner is never left stuck.
+            if !fields.iter().any(|f| f.null || !f.input.trim().is_empty()) {
+                state.set_notice(
+                    NoticeKind::Error,
+                    "Nothing to insert — fill at least one field (Ctrl+N for NULL)",
+                );
+                return Some(vec![]);
+            }
+            let Some(ws) = &mut state.workspace else {
+                return Some(vec![]);
+            };
+            // Mode guard: read-only connections refuse row inserts (fail-closed).
+            let ro =
+                ws.tabs.iter().find(|t| t.id == tab_id).is_some_and(|t| {
+                    ws.mode_for(&t.connection_name) == crate::mode::DbMode::ReadOnly
+                });
+            if ro {
+                state.set_notice(
+                    NoticeKind::Error,
+                    "Read-only mode blocks row inserts — press W for read-write",
+                );
+                return Some(vec![]);
+            }
+            let Some(tab) = ws.tab_by_id_mut(tab_id) else {
+                return Some(vec![]);
+            };
+            let Some(name_path) = tab.preview_path.clone() else {
+                return Some(vec![]);
+            };
+            let conn = tab.connection_name.clone();
+            let opts = tab.viewer.preview_options();
+            let req_id = tab.viewer.begin();
+            // Empty, non-NULL fields are omitted so the server applies DEFAULT.
+            let dialect = db_caps(state, &conn).sql_dialect.unwrap_or_default();
+            let sets: Vec<(String, String)> = fields
+                .iter()
+                .filter_map(|f| {
+                    if f.null {
+                        Some((f.name.clone(), "NULL".to_string()))
+                    } else if f.input.trim().is_empty() {
+                        None
+                    } else {
+                        Some((
+                            f.name.clone(),
+                            dialect.cell_literal(&f.input, false, &f.col_type),
+                        ))
+                    }
+                })
+                .collect();
+            let sql = dialect.build_insert(&path, &sets);
+            state.set_notice(NoticeKind::Info, "Inserting row…");
+            // Row inserts are writes: run them inside an automatic transaction
             // when the driver supports it.
             let auto_tx = db_caps(state, &conn).transactions;
             vec![Effect::RunDmlAndRefresh {
@@ -554,24 +767,34 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                 .workspace
                 .as_ref()
                 .map(|ws| ws.active_connection().to_string());
-            if !db_caps(state, active_conn.as_deref().unwrap_or("")).inline_row_editing {
+            let caps = db_caps(state, active_conn.as_deref().unwrap_or(""));
+            if !caps.inline_row_editing {
                 state.set_notice(
                     NoticeKind::Info,
                     "Row deletion is not supported by this connection",
                 );
                 return Some(vec![]);
             }
+            let Some(dialect) = caps.sql_dialect else {
+                state.set_notice(NoticeKind::Info, "Row deletion requires a SQL dialect");
+                return Some(vec![]);
+            };
             let del = state.workspace.as_ref().and_then(|ws| {
                 let tab = ws.active()?;
                 if tab.kind != TabKind::Table {
                     return None;
                 }
                 let path = tab.preview_path.as_ref()?;
-                let [schema, table] = path.as_slice() else {
+                if path.is_empty() {
                     return None;
-                };
-                let pk_conditions = tab.viewer.pk_conditions_for_selected_row()?;
-                let sql = build_delete_sql(schema, table, &pk_conditions);
+                }
+                let pk_conditions = tab
+                    .viewer
+                    .pk_conditions_for_selected_row()?
+                    .into_iter()
+                    .map(|(col, val)| (col, dialect.value_literal(&val)))
+                    .collect::<Vec<_>>();
+                let sql = dialect.build_delete(path, &pk_conditions);
                 Some(Dialog::DeleteRowConfirm {
                     tab_id: tab.id,
                     sql,

@@ -525,7 +525,7 @@ pub fn spawn(
 /// Execute `sql` wrapped in an automatic transaction: `BEGIN` … `COMMIT`,
 /// rolling back on any error. Read-write mode wraps every statement run in
 /// its own transaction so a partial batch can never linger open.
-async fn run_in_transaction(
+pub(crate) async fn run_in_transaction(
     e: &mut Box<dyn crate::database::connection::QueryExecutor>,
     sql: &str,
 ) -> (Result<crate::database::ResultView, String>, bool) {

@@ -45,6 +45,11 @@ Unlocking happens only by editing the config.
    every reconnect). This catches anything the app guard misses, e.g.
    `EXPLAIN ANALYZE <write>`.
 
+For MongoDB the SQL guard does not exist, so the app layer instead uses a
+**read-only command whitelist**: `find`, `aggregate`, counts,
+`listIndexes`, `db.stats` pass; anything that writes is blocked
+fail-closed. Redis is likewise guarded by an app-level command whitelist.
+
 ## Automatic transactions in Read-Write mode
 
 In RW mode, every write is wrapped in `BEGIN … COMMIT` inside a single
@@ -62,12 +67,12 @@ effect:
 
 ## Capability matrix
 
-| Feature                  | PostgreSQL          | Redis                          |
-|--------------------------|---------------------|--------------------------------|
-| Read-only app guard      | yes                 | yes (command whitelist)        |
-| Server-side RO enforcement | yes (session setting) | no — warning shown         |
-| Automatic write tx       | yes                 | no (autocommit + notice)       |
-| Replica detection        | yes (`pg_is_in_recovery`) | read-only replica flag  |
+| Feature                  | PostgreSQL | MySQL / MariaDB | SQLite | MongoDB | Redis |
+|--------------------------|------------|-----------------|--------|---------|-------|
+| Read-only app guard      | yes        | yes             | yes    | yes (command whitelist) | yes (command whitelist) |
+| Server-side RO enforcement | yes (session setting) | no — warning shown | no — warning shown | no — warning shown | no — warning shown |
+| Automatic write tx       | yes        | yes             | yes    | no (autocommit + notice) | no (autocommit + notice) |
+| Replica detection        | yes (`pg_is_in_recovery`) | no | no | no | read-only replica flag |
 
 When a database genuinely cannot provide a feature, dbx degrades
 honestly: the mode still works at the app level, but the UI says so

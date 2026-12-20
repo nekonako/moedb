@@ -120,13 +120,14 @@ impl Connection for SqliteConnection {
         DbCapabilities {
             transactions: true,
             explain_analyze: true,
-            inline_row_editing: false,
+            inline_row_editing: true,
             multi_statement: true,
             foreign_keys: true,
             sql_guards: true,
             cancel: false,
             server_read_only: false,
             replica: false,
+            sql_dialect: Some(crate::database::sqlgen::SqlDialect::Sqlite),
         }
     }
 

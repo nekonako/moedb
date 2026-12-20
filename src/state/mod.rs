@@ -56,6 +56,18 @@ pub struct Notice {
     pub ttl_ticks: u16,
 }
 
+/// One editable column in the InsertRow dialog form.
+#[derive(Debug, Clone)]
+pub struct InsertField {
+    pub name: String,
+    /// Column type name from the grid, used for literal formatting.
+    pub col_type: String,
+    /// Raw user input; empty + not `null` means "omit → server DEFAULT".
+    pub input: String,
+    /// Explicitly insert NULL (overrides `input`).
+    pub null: bool,
+}
+
 #[derive(Debug, Clone)]
 pub enum Dialog {
     ConnectionForm(ConnectionFormState),
@@ -95,13 +107,22 @@ pub enum Dialog {
     },
     EditCell {
         tab_id: u64,
-        schema: String,
-        table: String,
+        path: Vec<String>,
         column: String,
-        pg_type: String,
+        col_type: String,
         value: String,
         is_null: bool,
         pk_conditions: Vec<(String, String)>,
+        /// SQL text shown in the dialog (built with the connection's dialect).
+        sql_preview: String,
+    },
+    /// Multi-field form for inserting a new row into a table preview tab.
+    /// Empty, non-NULL fields are omitted so the server applies DEFAULT.
+    InsertRow {
+        tab_id: u64,
+        path: Vec<String>,
+        fields: Vec<InsertField>,
+        active: usize,
     },
     DeleteRowConfirm {
         tab_id: u64,

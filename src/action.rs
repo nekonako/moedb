@@ -234,6 +234,13 @@ pub enum Action {
     EditCellBackspace,
     EditCellToggleNull,
     EditCellSubmit,
+    OpenInsertRow,
+    InsertRowNextField,
+    InsertRowPrevField,
+    InsertRowChar(char),
+    InsertRowBackspace,
+    InsertRowToggleNull,
+    InsertRowSubmit,
     OpenDeleteRow,
     DeleteRowConfirm,
 

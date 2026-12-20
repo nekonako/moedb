@@ -124,66 +124,8 @@ pub fn build_sample_query(schema: &str, table: &str, limit: usize) -> String {
     )
 }
 
-/// Format a user-entered cell value as a SQL expression (supports explicit NULL).
-pub fn format_cell_sql(raw: &str, is_null: bool, pg_type: &str) -> String {
-    if is_null {
-        return "NULL".to_string();
-    }
-    let trimmed = raw.trim();
-    match pg_type {
-        "bool" => match trimmed.to_ascii_lowercase().as_str() {
-            "true" | "t" | "1" | "yes" => "TRUE".to_string(),
-            "false" | "f" | "0" | "no" => "FALSE".to_string(),
-            _ => format!("'{}'", raw.replace('\'', "''")),
-        },
-        "int2" | "int4" | "int8" | "oid" | "float4" | "float8" | "numeric" => {
-            if !trimmed.is_empty() && trimmed.parse::<f64>().is_ok() {
-                trimmed.to_string()
-            } else {
-                format!("'{}'", raw.replace('\'', "''"))
-            }
-        }
-        _ => format!("'{}'", raw.replace('\'', "''")),
-    }
-}
-
-/// Build an `UPDATE` SQL statement scoped to exact primary key column values.
-pub fn build_update_sql(
-    schema: &str,
-    table: &str,
-    column: &str,
-    value_sql: &str,
-    pk_conditions: &[(String, String)],
-) -> String {
-    let where_clause = pk_conditions
-        .iter()
-        .map(|(col, lit)| format!("{} = {}", quote_ident(col), lit))
-        .collect::<Vec<_>>()
-        .join(" AND ");
-    format!(
-        "UPDATE {}.{} SET {} = {} WHERE {};",
-        quote_ident(schema),
-        quote_ident(table),
-        quote_ident(column),
-        value_sql,
-        where_clause
-    )
-}
-
-/// Build a `DELETE` SQL statement scoped to exact primary key column values.
-pub fn build_delete_sql(schema: &str, table: &str, pk_conditions: &[(String, String)]) -> String {
-    let where_clause = pk_conditions
-        .iter()
-        .map(|(col, lit)| format!("{} = {}", quote_ident(col), lit))
-        .collect::<Vec<_>>()
-        .join(" AND ");
-    format!(
-        "DELETE FROM {}.{} WHERE {};",
-        quote_ident(schema),
-        quote_ident(table),
-        where_clause
-    )
-}
+// Inline-edit SQL builders (format_cell_sql / build_update_sql / build_delete_sql)
+// moved to the dialect-aware `crate::database::sqlgen` module.
 
 /// Build an `EXPLAIN (ANALYZE, BUFFERS)` query for a single SQL statement.
 pub fn build_explain_sql(sql: &str) -> String {

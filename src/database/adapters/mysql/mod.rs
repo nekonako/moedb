@@ -139,13 +139,14 @@ impl Connection for MySqlConnection {
         DbCapabilities {
             transactions: true,
             explain_analyze: true,
-            inline_row_editing: false,
+            inline_row_editing: true,
             multi_statement: true,
             foreign_keys: true,
             sql_guards: true,
             cancel: false,
             server_read_only: false,
             replica: false,
+            sql_dialect: Some(crate::database::sqlgen::SqlDialect::Mysql),
         }
     }
 
@@ -645,5 +646,52 @@ mod smoke_tests {
 
         // Cleanup.
         exec.query("DROP TABLE smoke").await.expect("drop");
+    }
+
+    #[tokio::test]
+    #[ignore]
+    // Inline-edit flow probe: browser.preview must carry the primary key so
+    // `pk_conditions_for_selected_row` can build the WHERE clause.
+    // Run like: DBX_MYSQL_PASSWORD=secret cargo test -- --ignored preview_reports
+    async fn preview_reports_primary_keys() {
+        let conn = MySqlConnection::connect(&params()).await.expect("connect");
+        let mut exec = conn.executor().expect("executor");
+        exec.query("DROP TABLE IF EXISTS smoke_pk")
+            .await
+            .expect("cleanup");
+        exec.query("CREATE TABLE smoke_pk (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(64))")
+            .await
+            .expect("create");
+        exec.query("INSERT INTO smoke_pk (name) VALUES ('alice')")
+            .await
+            .expect("insert");
+
+        // Sibling table with a DIFFERENT pk name: multi-table databases are
+        // exactly where the old table_constraints join leaked other tables'
+        // PK columns (all named 'PRIMARY') and broke the inline-edit gate.
+        exec.query("DROP TABLE IF EXISTS smoke_pk_other")
+            .await
+            .expect("cleanup");
+        exec.query("CREATE TABLE smoke_pk_other (user_id INT PRIMARY KEY, note VARCHAR(64))")
+            .await
+            .expect("create");
+
+        let mut browser = conn.browser().expect("browser");
+        let opts = crate::database::browser::PreviewOptions {
+            limit: 50,
+            ..Default::default()
+        };
+        let res = browser
+            .preview(&["smoke_pk".into()], &opts)
+            .await
+            .expect("preview");
+        assert_eq!(res.primary_keys, vec!["id".to_string()]);
+        assert_eq!(res.columns.len(), 2);
+        assert_eq!(res.rows.len(), 1);
+        // The pk column must be findable by name for the WHERE builder.
+        assert!(res.columns.iter().any(|c| c.name == "id"));
+
+        exec.query("DROP TABLE smoke_pk_other").await.expect("drop");
+        exec.query("DROP TABLE smoke_pk").await.expect("drop");
     }
 }

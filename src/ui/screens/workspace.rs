@@ -174,7 +174,10 @@ pub fn render(frame: &mut Frame, state: &State) {
                 ),
                 hint_line("i / s", "Describe table info / open sample SQL"),
                 hint_line("t / Ctrl+T", "New SQL query tab (F7 EXPLAIN ANALYZE)"),
-                hint_line("E / D / gd", "Edit cell / delete row / jump Foreign Key"),
+                hint_line(
+                    "i / E / D / gd",
+                    "Insert row / edit cell / delete row / jump FK",
+                ),
                 hint_line("F / < / >", "Freeze col 1 / resize column width"),
                 hint_line("M", "Add parallel DB connection"),
                 hint_line("?", "Show all keybindings"),

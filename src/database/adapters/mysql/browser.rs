@@ -285,15 +285,20 @@ impl MySqlBrowser {
 
     async fn fetch_primary_keys(&mut self, table: &str) -> DbResult<Vec<String>> {
         let mut conn = self.pool.get_conn().await.map_err(map_mysql_error)?;
+        // Same source of truth as the explorer tree (`COLUMN_KEY = 'PRI'`), so
+        // the inline-edit gate always agrees with the "(int PK)" badge users
+        // see. The old table_constraints ⋈ key_column_usage join lacked a
+        // `k.TABLE_NAME = t.TABLE_NAME` predicate: every InnoDB PK constraint
+        // is named 'PRIMARY', so the join returned the PK columns of EVERY
+        // table in the schema; foreign PK names then made the edit gate
+        // reject rows ("requires a Primary Key") on multi-table databases.
         let (_cols, rows, _) = run_read(
             &mut conn,
-            "SELECT k.COLUMN_NAME \
-             FROM information_schema.table_constraints t \
-             JOIN information_schema.key_column_usage k \
-               ON k.CONSTRAINT_NAME = t.CONSTRAINT_NAME AND k.TABLE_SCHEMA = t.TABLE_SCHEMA \
-             WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_NAME = ? \
-               AND t.CONSTRAINT_TYPE = 'PRIMARY KEY' \
-             ORDER BY k.ORDINAL_POSITION",
+            "SELECT COLUMN_NAME \
+             FROM information_schema.columns \
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? \
+               AND COLUMN_KEY = 'PRI' \
+             ORDER BY ORDINAL_POSITION",
             &[table],
         )
         .await?;

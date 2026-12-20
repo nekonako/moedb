@@ -8,6 +8,7 @@ pub mod language;
 pub mod node;
 pub mod result_view;
 pub mod sql_safety;
+pub mod sqlgen;
 pub mod value;
 
 pub use browser::{PreviewOptions, SortDir};

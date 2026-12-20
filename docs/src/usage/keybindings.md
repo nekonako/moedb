@@ -14,9 +14,12 @@
 | `Ctrl+Left` / `Ctrl+Right` | Resize explorer width                   |
 | `Ctrl+Up` / `Ctrl+Down`   | Resize editor/results split             |
 | Mouse drag        | Drag splitter borders                               |
-| `C`               | Disconnect                                          |
-| `F6` / `Ctrl+X`   | Cancel running query (PostgreSQL)                   |
-| `F7`              | EXPLAIN ANALYZE (PostgreSQL)                        |
+| Mouse click / wheel | Select tab / explorer row / grid cell; scroll panel |
+| Shift+drag        | Native terminal text selection (copy out of dbx)    |
+| `Ctrl+O`          | Cycle between open connections                     |
+| `C`               | Disconnect active connection                        |
+| `F6` / `Ctrl+X`   | Cancel running query (PostgreSQL only)              |
+| `F7`              | EXPLAIN (PostgreSQL, MySQL, SQLite)                 |
 | `R` / `W`         | Switch connection to Read-Only / Read-Write mode    |
 | `?`               | Help overlay                                        |
 | `Ctrl+K`          | Command palette                                     |
@@ -25,6 +28,15 @@
 > `F6`/`F7` hints follow the per-connection capabilities: drivers without
 > cancel/EXPLAIN support (e.g. Redis) show a reduced hint set.
 
+## Projects screen
+
+| Key          | Action                            |
+|--------------|-----------------------------------|
+| `j` / `k`    | Navigate projects                  |
+| `Enter`      | Open project (its connections)     |
+| `Backspace`  | Back to the project list           |
+| `a` / `e` / `d` | Create / rename / delete project |
+
 ## Connections screen
 
 | Key        | Action                          |
@@ -32,9 +44,11 @@
 | `j` / `k`  | Navigate                        |
 | `gg` / `G` | Top / bottom                    |
 | `Enter`    | Connect                         |
-| `a` / `n`  | Add connection                  |
+| `a` / `n`  | Add connection (per-driver form) |
 | `e`        | Edit connection                 |
 | `d`        | Delete connection (confirm)     |
+| `u`        | Import a `postgres://` URL into the add form |
+| `Ctrl+L`   | Fill form fields from a URL (in add/edit form) |
 | `Esc`      | Clear notice                    |
 
 ## Explorer
@@ -85,3 +99,16 @@
 | `e`                  | Open table as SQL tab                       |
 | `y` / `Y`            | Yank cell / row JSON                        |
 | `x`                  | Export CSV/JSON                             |
+| `<` / `>` / `=`      | Shrink / widen / reset column width         |
+| `F`                  | Freeze first column                         |
+| `gd`                 | Jump to foreign-key target of cell          |
+| `i`                  | Insert row (table preview tabs)             |
+| `E`                  | Edit row — dialog with dialect SQL preview (PK required) |
+| `D`                  | Delete row (confirmation, PK required)      |
+
+> Inline editing (`E`/`D`/`i`) needs a primary key in the result set and
+> is blocked in Read-Only mode — see
+> [Results & Row Editing](./usage/results.md).
+
+Mouse click and wheel scrolling are enabled in the grid; `Shift+drag`
+uses the terminal's native selection for copying text.

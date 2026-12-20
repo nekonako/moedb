@@ -311,7 +311,10 @@ impl DataViewerState {
         g.foreign_keys.iter().find(|fk| fk.column == col_name)
     }
 
-    pub fn pk_conditions_for_selected_row(&self) -> Option<Vec<(String, String)>> {
+    /// Primary-key column names + raw values of the selected row, ready to
+    /// be turned into a dialect-appropriate WHERE clause by the caller
+    /// (`SqlDialect::value_literal`). `None` when the table has no PK.
+    pub fn pk_conditions_for_selected_row(&self) -> Option<Vec<(String, Value)>> {
         let row_idx = self.actual_selected_row()?;
         let Some(ResultView::Grid(g)) = &self.view else {
             return None;
@@ -323,8 +326,8 @@ impl DataViewerState {
         let mut conds = Vec::with_capacity(g.primary_keys.len());
         for pk_name in &g.primary_keys {
             let col_idx = g.columns.iter().position(|c| &c.name == pk_name)?;
-            let val = row.get(col_idx)?;
-            conds.push((pk_name.clone(), val.to_sql_literal()));
+            let val = row.get(col_idx)?.clone();
+            conds.push((pk_name.clone(), val));
         }
         Some(conds)
     }

@@ -106,17 +106,7 @@ impl Value {
         }
     }
 
-    /// Format as a safe SQL literal for generated WHERE clauses (FK jump, UPDATE/DELETE).
-    pub fn to_sql_literal(&self) -> String {
-        match self {
-            Self::Null => "NULL".to_string(),
-            Self::Boolean(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
-            Self::Integer(n) => n.to_string(),
-            Self::Float(f) => f.to_string(),
-            Self::Decimal(d) => d.clone(),
-            other => format!("'{}'", other.to_string().replace('\'', "''")),
-        }
-    }
+    // SQL literal generation lives in `crate::database::sqlgen` (dialect-aware).
 }
 
 impl fmt::Display for Value {

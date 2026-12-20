@@ -15,37 +15,66 @@ corrupts it.
 ## Example
 
 ```toml
-[[connections]]
-name = "local postgres 1"
-default_mode = "read-only"      # read-only | read-write
-driver = "postgres"
-host = "localhost"
-port = 5432
-db_name = "postgres"
-username = "postgres"
-password = "secret"
+[[projects]]
+name = "work"
 
-[[connections]]
-name = "cache"
-driver = "redis"
-host = "localhost"
-port = 6379
-db = 0
-password = ""
-locked_mode = "read-only"       # UI refuses any mode switch
+  [[projects.connections]]
+  name = "local postgres 1"
+  default_mode = "read-only"      # read-only | read-write
+  driver = "postgres"
+  host = "localhost"
+  port = 5432
+  db_name = "postgres"
+  username = "postgres"
+  password = "secret"
+
+  [[projects.connections]]
+  name = "cache"
+  driver = "redis"
+  host = "localhost"
+  port = 6379
+  db = 0
+  password = ""
+  locked_mode = "read-only"       # UI refuses any mode switch
+
+[[projects]]
+name = "sandbox"
+
+  [[projects.connections]]
+  name = "local sqlite"
+  driver = "sqlite"
+  path = "./dev.db"               # :memory: allowed
+
+  [[projects.connections]]
+  name = "mongo dev"
+  driver = "mongo"
+  host = "localhost"
+  port = 27017
+  db = "app"
+  username = ""
+  password = ""
+  auth_db = ""                    # empty = the connected db
 ```
+
+Legacy configs with a flat `[[connections]]` list are read once and
+migrated into a `Default` project; the flat form is never written back.
 
 ## Per-connection keys
 
 | Key            | Meaning                                                  |
 |----------------|----------------------------------------------------------|
 | `name`         | Display name in the connections list                     |
-| `driver`       | `postgres` or `redis`                                    |
+| `driver`       | `postgres`, `mysql`, `sqlite`, `mongo` or `redis`        |
 | `default_mode` | Mode applied at connect time (default: read-write)       |
 | `locked_mode`  | Pin the connection to a mode; UI refuses switches        |
 
-PostgreSQL parameters: `host`, `port`, `db_name`, `username`,
-`password`. Redis parameters: `host`, `port`, `db`, `password`.
+Driver parameters:
+
+- **postgres** — `host`, `port`, `db_name`, `username`, `password`
+- **mysql** — `host`, `port`, `db`, `username`, `password`
+- **sqlite** — `path` (file path, `:memory:` allowed)
+- **mongo** — `host`, `port`, `db`, `username`, `password`, `auth_db`
+- **redis** — `host`, `port`, `db`, `password`
 
 ## Passwords
 

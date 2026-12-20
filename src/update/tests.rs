@@ -6,7 +6,7 @@ use crate::config::{Config, ConnectionConfig, DatabaseConfig, PgParams};
 use crate::database::value::Column;
 use crate::database::{Node, QueryLanguage, QueryResult, ResultView, Value};
 use crate::state::workspace::{EDITOR_PCT_RANGE, EXPLORER_PCT_RANGE};
-use crate::state::{Dialog, NoticeKind, Screen};
+use crate::state::{Dialog, InsertField, NoticeKind, Screen};
 
 fn test_state() -> State {
     State::new(
@@ -916,13 +916,13 @@ fn read_only_blocks_row_edit_submit() {
 
     state.dialog = Some(Dialog::EditCell {
         tab_id,
-        schema: "public".into(),
-        table: "users".into(),
+        path: vec!["public".into(), "users".into()],
         column: "name".into(),
-        pg_type: "text".into(),
+        col_type: "text".into(),
         value: "x".into(),
         is_null: false,
         pk_conditions: vec![("id".into(), "1".into())],
+        sql_preview: String::new(),
     });
     let effects = update(&mut state, Action::EditCellSubmit);
     assert!(effects.is_empty(), "RO mode must not submit a row edit");
@@ -944,13 +944,13 @@ fn read_only_blocks_row_edit_submit() {
     let _ = update(&mut state, Action::ConfirmModeSwitch);
     state.dialog = Some(Dialog::EditCell {
         tab_id,
-        schema: "public".into(),
-        table: "users".into(),
+        path: vec!["public".into(), "users".into()],
         column: "name".into(),
-        pg_type: "text".into(),
+        col_type: "text".into(),
         value: "x".into(),
         is_null: false,
         pk_conditions: vec![("id".into(), "1".into())],
+        sql_preview: String::new(),
     });
     let effects = update(&mut state, Action::EditCellSubmit);
     assert!(
@@ -1237,4 +1237,175 @@ fn save_round_trip_keeps_projects_and_drops_legacy() {
     assert_eq!(reloaded.projects[0].connections.len(), 1);
     assert!(reloaded.connections.is_empty());
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn insert_row_submit_builds_dialect_aware_insert() {
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::POSTGRES);
+    update(&mut state, Action::NewQueryTab);
+    let _ = update(&mut state, Action::SetMode(crate::mode::DbMode::ReadWrite));
+    let _ = update(&mut state, Action::ConfirmModeSwitch);
+    let tab_id = state.workspace.as_ref().unwrap().active().unwrap().id;
+    state
+        .workspace
+        .as_mut()
+        .unwrap()
+        .active_mut()
+        .unwrap()
+        .preview_path = Some(vec!["public".into(), "users".into()]);
+
+    state.dialog = Some(Dialog::InsertRow {
+        tab_id,
+        path: vec!["public".into(), "users".into()],
+        fields: vec![
+            InsertField {
+                name: "id".into(),
+                col_type: "int4".into(),
+                input: "42".into(),
+                null: false,
+            },
+            InsertField {
+                name: "name".into(),
+                col_type: "text".into(),
+                input: "o'brien".into(),
+                null: false,
+            },
+            // Empty & non-NULL → omitted so the server DEFAULT applies.
+            InsertField {
+                name: "note".into(),
+                col_type: "text".into(),
+                input: String::new(),
+                null: false,
+            },
+            // Explicit NULL wins over any typed input.
+            InsertField {
+                name: "secret".into(),
+                col_type: "text".into(),
+                input: "ignored".into(),
+                null: true,
+            },
+        ],
+        active: 0,
+    });
+    let effects = update(&mut state, Action::InsertRowSubmit);
+    let sql = effects.iter().find_map(|e| match e {
+        Effect::RunDmlAndRefresh { sql, .. } => Some(sql.clone()),
+        _ => None,
+    });
+
+    assert_eq!(
+        sql.as_deref(),
+        Some(
+            "INSERT INTO \"public\".\"users\" (\"id\", \"name\", \"secret\") VALUES (42, 'o''brien', NULL);"
+        )
+    );
+}
+
+#[test]
+fn insert_row_submit_without_values_is_refused() {
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::POSTGRES);
+    update(&mut state, Action::NewQueryTab);
+    let _ = update(&mut state, Action::SetMode(crate::mode::DbMode::ReadWrite));
+    let _ = update(&mut state, Action::ConfirmModeSwitch);
+    let tab_id = state.workspace.as_ref().unwrap().active().unwrap().id;
+    state.dialog = Some(Dialog::InsertRow {
+        tab_id,
+        path: vec!["public".into(), "users".into()],
+        fields: vec![InsertField {
+            name: "name".into(),
+            col_type: "text".into(),
+            input: String::new(),
+            null: false,
+        }],
+        active: 0,
+    });
+    let effects = update(&mut state, Action::InsertRowSubmit);
+    assert!(effects.is_empty());
+    assert!(notice_contains(&state, "at least one field"));
+    assert!(
+        !state
+            .workspace
+            .as_ref()
+            .unwrap()
+            .active()
+            .unwrap()
+            .viewer
+            .loading,
+        "a refused insert must not leave the results spinner stuck"
+    );
+}
+
+#[test]
+fn open_edit_cell_mysql_table_preview_opens_dialog_with_backtick_sql() {
+    // Full chain the user hits: connect with MySQL caps, open a table preview
+    // tab through the explorer flow, load a grid carrying the primary key,
+    // then press E (OpenEditCell) on a selected row.
+    let mut state = test_state();
+    let mut caps = DbCapabilities::default();
+    caps.inline_row_editing = true;
+    caps.sql_dialect = Some(crate::database::sqlgen::SqlDialect::Mysql);
+    connect_with_caps(&mut state, caps);
+
+    let (tab_id, _) = {
+        let ws = state.workspace.as_mut().unwrap();
+        ws.open_table_tab("local".into(), vec!["smoke".into()], "smoke".into())
+    };
+    let req_id = state
+        .workspace
+        .as_mut()
+        .unwrap()
+        .tab_by_id_mut(tab_id)
+        .unwrap()
+        .viewer
+        .begin();
+    update(
+        &mut state,
+        Action::PreviewLoaded {
+            tab_id,
+            request_id: req_id,
+            result: Ok(QueryResult {
+                columns: vec![
+                    Column {
+                        name: "id".into(),
+                        data_type: "long".into(),
+                    },
+                    Column {
+                        name: "name".into(),
+                        data_type: "var_string".into(),
+                    },
+                ],
+                rows: vec![vec![Value::Integer(7), Value::String("carol".into())]],
+                affected_rows: 1,
+                has_more: false,
+                primary_keys: vec!["id".into()],
+                foreign_keys: vec![],
+            }),
+        },
+    );
+
+    // Select the first row and the `name` column, then E.
+    update(&mut state, Action::ViewerMoveRow(1));
+    update(&mut state, Action::ViewerMoveCol(1));
+    let _ = update(&mut state, Action::OpenEditCell);
+    let Some(Dialog::EditCell {
+        sql_preview,
+        pk_conditions,
+        column,
+        ..
+    }) = &state.dialog
+    else {
+        panic!(
+            "expected EditCell dialog, got {:?} (notice: {:?})",
+            state.dialog, state.notice
+        );
+    };
+    assert_eq!(column, "name");
+    assert_eq!(pk_conditions, &[("id".to_string(), "7".to_string())][..]);
+    assert!(
+        sql_preview.contains("`smoke`"),
+        "MySQL SQL must be backtick-quoted, got: {sql_preview}"
+    );
+    assert!(sql_preview.contains("UPDATE"), "got: {sql_preview}");
 }

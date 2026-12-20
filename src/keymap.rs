@@ -166,6 +166,17 @@ fn map_dialog(dialog: &Dialog, key: KeyEvent, ctrl: bool) -> Vec<Action> {
             KeyCode::Char(c) if !ctrl => vec![Action::EditCellChar(c)],
             _ => vec![],
         },
+
+        Dialog::InsertRow { .. } => match key.code {
+            KeyCode::Esc => vec![Action::CloseDialog],
+            KeyCode::Enter => vec![Action::InsertRowSubmit],
+            KeyCode::Tab => vec![Action::InsertRowNextField],
+            KeyCode::BackTab => vec![Action::InsertRowPrevField],
+            KeyCode::Char('n') if ctrl => vec![Action::InsertRowToggleNull],
+            KeyCode::Backspace => vec![Action::InsertRowBackspace],
+            KeyCode::Char(c) if !ctrl => vec![Action::InsertRowChar(c)],
+            _ => vec![],
+        },
     }
 }
 
@@ -446,9 +457,11 @@ fn map_results(state: &State, key: KeyEvent, ctrl: bool) -> Vec<Action> {
         KeyCode::Char('y') => vec![Action::YankCell],
         KeyCode::Char('Y') => vec![Action::YankRow],
         KeyCode::Char('x') => vec![Action::OpenExportPrompt],
-        KeyCode::Char('i') if active_kind == Some(TabKind::Query) => {
-            vec![Action::FocusSet(Focus::Editor)]
-        }
+        KeyCode::Char('i') => match active_kind {
+            Some(TabKind::Query) => vec![Action::FocusSet(Focus::Editor)],
+            // Table preview tabs: open the insert-row form.
+            _ => vec![Action::OpenInsertRow],
+        },
         KeyCode::Esc => {
             let has_search = state
                 .workspace
