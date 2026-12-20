@@ -1,4 +1,10 @@
 /target
+
+# local tool artifacts created inside the repo by sandbox tools
+/.cache/
+/.config/
+/.npm/
+
 /docs/node_modules/
 /docs/.vitepress/dist/
 /docs/.vitepress/cache/
