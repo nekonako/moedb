@@ -46,7 +46,7 @@ dbx can hold several connections open at once:
 - `Ctrl+O` cycles between the open connections and switches the whole
   workspace (explorer, editor, results) instantly.
 - Each connection keeps its **own safety mode** — see
-  [Database Safety Modes](./usage/modes.md).
+  [Database Safety Modes](./modes.md).
 
 ## Where things are stored
 

@@ -40,16 +40,20 @@ it by hand:
 
 ```sh
 python3 tools/gen_map.py        # regenerates docs/src/generated/project_map.md
-./docs/build.sh                  # cargo fmt + regenerate map + mdbook build
+./docs/build.sh                  # cargo fmt + regenerate map + vitepress build
 ```
 
-The site is plain [mdBook](https://rust-lang.github.io/mdBook/) with no
-frameworks. User-facing chapters live in `docs/src/` and root-level
-chapter files; developer chapters live in `docs/src/dev/`. Build output
-goes to `docs/book/` (gitignored). Preview while writing with:
+The site is [VitePress](https://vitepress.dev/) (needs Node.js >= 18).
+User-facing chapters live in `docs/src/`; developer chapters in
+`docs/src/dev/`. Nav and sidebar are defined in
+`docs/.vitepress/config.mts`; the site palette (derived from the sayuri
+neovim colorscheme) lives in `docs/.vitepress/theme/custom.css`.
+Build output goes to `docs/.vitepress/dist/` (gitignored).
+Preview while writing with:
 
 ```sh
-mdbook serve docs
+cd docs && npm install   # first time only
+npm run dev             # hot reload at http://localhost:5173/dbx/
 ```
 
 We don't ship a pre-commit hook — every developer wires theirs up

@@ -21,17 +21,24 @@ jobs:
       - name: Regenerate project map
         run: python3 tools/gen_map.py
 
-      - name: Install mdBook
-        uses: taiki-e/install-action@v2
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
-          tool: mdbook
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+
+      - name: Install docs deps
+        run: npm ci --no-fund --no-audit
+        working-directory: docs
 
       - name: Build site
-        run: mdbook build docs --dest-dir site
+        run: npm run build
+        working-directory: docs
 
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: site
+          path: docs/.vitepress/dist
 
   deploy:
     needs: build

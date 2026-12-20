@@ -2,7 +2,7 @@
 """Project-map generator v2 — module map, functions, line ranges, dependency tree.
 
 Usage: python3 tools/gen_map.py   (run from the repo root)
-Output: docs/src/generated/project_map.md (included by the mdBook site).
+Output: docs/src/generated/project_map.md (included by the docs site).
 """
 import os, re, datetime
 from collections import defaultdict

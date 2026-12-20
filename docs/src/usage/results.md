@@ -54,7 +54,7 @@ Requirements and guarantees:
 - The generated SQL is **dialect-aware** (MySQL backticks, PostgreSQL /
   SQLite double quotes, …) and is **shown before anything runs**.
 - Every generated statement goes through the usual safety layers:
-  blocked outright in [Read-Only mode](./usage/modes.md), and wrapped in
+  blocked outright in [Read-Only mode](./modes.md), and wrapped in
   an automatic `BEGIN … COMMIT` in Read-Write mode. Drivers without
   transaction support (MongoDB, Redis) run in autocommit and say so.
 - Destructive statements additionally ask for a `y`/`n` confirmation.

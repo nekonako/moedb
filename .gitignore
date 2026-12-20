@@ -1,4 +1,6 @@
 /target
-/docs/book/
+/docs/node_modules/
+/docs/.vitepress/dist/
+/docs/.vitepress/cache/
 /.clanker/
 /.cargo

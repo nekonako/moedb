@@ -108,7 +108,7 @@
 
 > Inline editing (`E`/`D`/`i`) needs a primary key in the result set and
 > is blocked in Read-Only mode — see
-> [Results & Row Editing](./usage/results.md).
+> [Results & Row Editing](./results.md).
 
 Mouse click and wheel scrolling are enabled in the grid; `Shift+drag`
 uses the terminal's native selection for copying text.

@@ -1,0 +1,91 @@
+/* dbx site palette — derived from the sayuri neovim colorscheme (dev/dotfiles).
+   Warm dark: base00..base07 + dusty-rose/terracotta/gold/olive/lavender accents. */
+
+:root {
+  /* warm paper */
+  --vp-c-bg: #faf6ef;
+  --vp-c-bg-soft: #f1eae0;
+  --vp-c-bg-mute: #eae2d5;
+  --vp-c-bg-alt: #f3ede4;
+  --vp-c-bg-elv: #fffdf9;
+  --vp-c-border: #dcd2c4;
+  --vp-c-divider: #e3dac9;
+  --vp-c-gutter: #e3dac9;
+
+  --vp-c-text-1: #2b2724;
+  --vp-c-text-2: #5a5148;
+  --vp-c-text-3: #776b65;
+
+  /* brand: burnt gold (AA on paper) */
+  --vp-c-brand-1: #8a6d3b;
+  --vp-c-brand-2: #756038;
+  --vp-c-brand-3: #63512e;
+  --vp-c-brand-soft: rgba(138, 109, 59, 0.14);
+
+  --vp-nav-bg-color: rgba(250, 246, 239, 0.85);
+
+  /* containers: olive / terracotta / dusty rose */
+  --vp-c-tip-1: #6e7a54;
+  --vp-c-tip-2: #5d6845;
+  --vp-c-tip-3: #7e8a63;
+  --vp-c-tip-soft: rgba(146, 155, 124, 0.15);
+  --vp-c-warning-1: #a26040;
+  --vp-c-warning-2: #8c5236;
+  --vp-c-warning-3: #b57957;
+  --vp-c-warning-soft: rgba(209, 154, 128, 0.18);
+  --vp-c-danger-1: #96525e;
+  --vp-c-danger-2: #7e434e;
+  --vp-c-danger-3: #a96b77;
+  --vp-c-danger-soft: rgba(184, 137, 145, 0.18);
+
+  --vp-code-block-bg: #f2ece1;
+  --vp-code-bg: #eae2d5;
+
+  --vp-font-family-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular,
+    'SF Mono', Menlo, Consolas, monospace;
+}
+
+.dark {
+  /* base00 / base01 */
+  --vp-c-bg: #1b1b1c;
+  --vp-c-bg-soft: #252527;
+  --vp-c-bg-mute: #2e2d30;
+  --vp-c-bg-alt: #202022;
+  --vp-c-bg-elv: #2e2e31;
+  --vp-c-border: #343336;
+  --vp-c-divider: #343336;
+  --vp-c-gutter: #343336;
+
+  /* base07 / base05 / base04 */
+  --vp-c-text-1: #e9dccb;
+  --vp-c-text-2: #d0c3b7;
+  --vp-c-text-3: #aa9b90;
+
+  /* brand: antique gold */
+  --vp-c-brand-1: #c5a477;
+  --vp-c-brand-2: #d4b58a;
+  --vp-c-brand-3: #a8865a;
+  --vp-c-brand-soft: rgba(197, 164, 119, 0.16);
+
+  --vp-nav-bg-color: rgba(27, 27, 28, 0.85);
+
+  --vp-c-tip-1: #9fa98a;
+  --vp-c-tip-2: #b4bd9e;
+  --vp-c-tip-3: #8b9573;
+  --vp-c-tip-soft: rgba(146, 155, 124, 0.14);
+  --vp-c-warning-1: #d6a189;
+  --vp-c-warning-2: #e0b29c;
+  --vp-c-warning-3: #b7836b;
+  --vp-c-warning-soft: rgba(209, 154, 128, 0.14);
+  --vp-c-danger-1: #c2939b;
+  --vp-c-danger-2: #cfa4ac;
+  --vp-c-danger-3: #9e7078;
+  --vp-c-danger-soft: rgba(184, 137, 145, 0.14);
+
+  --vp-code-block-bg: #232325;
+  --vp-code-bg: #2e2d30;
+}
+
+::selection {
+  background: rgba(197, 164, 119, 0.35);
+}

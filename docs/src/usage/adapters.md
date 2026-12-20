@@ -22,20 +22,20 @@ its hints and guards accordingly — a console-only driver never promises
 
 ## PostgreSQL
 
-See [PostgreSQL](./usage/adapters/postgres.md).
+See [PostgreSQL](./adapters/postgres.md).
 
 ## MySQL / MariaDB
 
-See [MySQL / MariaDB](./usage/adapters/mysql.md).
+See [MySQL / MariaDB](./adapters/mysql.md).
 
 ## SQLite
 
-See [SQLite](./usage/adapters/sqlite.md).
+See [SQLite](./adapters/sqlite.md).
 
 ## MongoDB
 
-See [MongoDB](./usage/adapters/mongo.md).
+See [MongoDB](./adapters/mongo.md).
 
 ## Redis
 
-See [Redis](./usage/adapters/redis.md).
+See [Redis](./adapters/redis.md).
