@@ -259,13 +259,10 @@ fn preview_loaded_preserves_has_more_and_targets_original_tab() {
 #[test]
 fn connection_form_validates_and_saves() {
     let mut state = test_state();
-    state
-        .connections
-        .projects
-        .push(crate::config::Project {
-            name: "Default".into(),
-            connections: vec![],
-        });
+    state.connections.projects.push(crate::config::Project {
+        name: "Default".into(),
+        connections: vec![],
+    });
     state.connections.open_project_at(0);
     update(&mut state, Action::OpenNewConnection);
     update(&mut state, Action::FormSubmit);
@@ -767,13 +764,10 @@ fn row_editing_and_fk_jump_gated_without_capability() {
 #[test]
 fn form_builds_redis_connection() {
     let mut state = test_state();
-    state
-        .connections
-        .projects
-        .push(crate::config::Project {
-            name: "Default".into(),
-            connections: vec![],
-        });
+    state.connections.projects.push(crate::config::Project {
+        name: "Default".into(),
+        connections: vec![],
+    });
     state.connections.open_project_at(0);
     update(&mut state, Action::OpenNewConnection);
     // Cycle to Redis: port 5432 -> 6379 and db "postgres" -> index "0".

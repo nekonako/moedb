@@ -363,9 +363,8 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                 }
                 Some(TreeRow::Conn { project, conn }) => {
                     if let Some(cfg) = state.connections.projects[project].connections.get(conn) {
-                        state.dialog = Some(Dialog::ConnectionForm(ConnectionFormState::edit(
-                            conn, cfg,
-                        )));
+                        state.dialog =
+                            Some(Dialog::ConnectionForm(ConnectionFormState::edit(conn, cfg)));
                     }
                 }
                 None => {}

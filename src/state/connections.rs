@@ -1,6 +1,6 @@
 use crate::config::{
-    Config, ConnectionConfig, DatabaseConfig, MongoParams, PgParams, Project, RedisParams,
-    parse_mongo_url, parse_postgres_url,
+    Config, ConnectionConfig, DatabaseConfig, MongoParams, MySqlParams, PgParams, Project,
+    RedisParams, SqliteParams, parse_mongo_url, parse_mysql_url, parse_postgres_url,
 };
 
 pub const FORM_FIELDS: [&str; 6] = ["Name", "Host", "Port", "Database", "Username", "Password"];
@@ -12,6 +12,8 @@ pub enum FormDriver {
     Postgres,
     Redis,
     Mongo,
+    Mysql,
+    Sqlite,
 }
 
 impl FormDriver {
@@ -20,18 +22,28 @@ impl FormDriver {
             Self::Postgres => "PostgreSQL",
             Self::Redis => "Redis",
             Self::Mongo => "MongoDB",
+            Self::Mysql => "MySQL / MariaDB",
+            Self::Sqlite => "SQLite",
         }
     }
 
     /// Cycles through the drivers, wrapping around.
     pub fn cycle(self, delta: isize) -> Self {
-        let drivers = [Self::Postgres, Self::Redis, Self::Mongo];
+        let drivers = [
+            Self::Postgres,
+            Self::Redis,
+            Self::Mongo,
+            Self::Mysql,
+            Self::Sqlite,
+        ];
         let idx = match self {
             Self::Postgres => 0,
             Self::Redis => 1,
             Self::Mongo => 2,
+            Self::Mysql => 3,
+            Self::Sqlite => 4,
         };
-        drivers[((idx as isize + delta).rem_euclid(3)) as usize]
+        drivers[((idx as isize + delta).rem_euclid(5)) as usize]
     }
 }
 
@@ -90,6 +102,22 @@ impl ConnectionFormState {
                 p.username.clone(),
                 p.password.clone(),
             ),
+            DatabaseConfig::Mysql(p) => (
+                FormDriver::Mysql,
+                p.host.clone(),
+                p.port.to_string(),
+                p.db.clone(),
+                p.username.clone(),
+                p.password.clone(),
+            ),
+            DatabaseConfig::Sqlite(p) => (
+                FormDriver::Sqlite,
+                String::new(),
+                "0".into(),
+                p.path.clone(),
+                String::new(),
+                String::new(),
+            ),
         };
         Self {
             editing_index: Some(index),
@@ -124,6 +152,31 @@ impl ConnectionFormState {
                 self.fields[4] = m.username;
                 self.fields[5] = m.password;
                 // No auth-db field in the form; empty = driver default.
+            }
+            FormDriver::Mysql => {
+                let m = parse_mysql_url(url)?;
+                if self.fields[0].trim().is_empty() {
+                    self.fields[0] = format!("{}/{}", m.host, m.db);
+                }
+                self.fields[1] = m.host;
+                self.fields[2] = m.port.to_string();
+                self.fields[3] = m.db;
+                self.fields[4] = m.username;
+                self.fields[5] = m.password;
+            }
+            FormDriver::Sqlite => {
+                // sqlite:///abs/path.db → path; bare paths paste through.
+                let path = url
+                    .strip_prefix("sqlite://")
+                    .map(|rest| {
+                        let rest = rest.strip_prefix('/').unwrap_or(rest);
+                        format!("/{rest}")
+                    })
+                    .unwrap_or_else(|| url.to_string());
+                if self.fields[0].trim().is_empty() {
+                    self.fields[0] = format!("sqlite/{}", path);
+                }
+                self.fields[3] = path;
             }
             FormDriver::Redis => {
                 // Redis URLs (redis://…) don't map onto the host/port/db
@@ -169,6 +222,20 @@ impl ConnectionFormState {
                     self.fields[3] = "test".into();
                 }
             }
+            FormDriver::Mysql => {
+                if self.fields[2] == "5432" || self.fields[2] == "6379" {
+                    self.fields[2] = "3306".into();
+                }
+                if self.fields[3] == "0" || self.fields[3].is_empty() {
+                    self.fields[3] = "mysql".into();
+                }
+            }
+            FormDriver::Sqlite => {
+                // No host/port; the Database field is the file path.
+                if self.fields[3].is_empty() {
+                    self.fields[3] = "dbx.db".into();
+                }
+            }
         }
         self.error = None;
     }
@@ -208,6 +275,22 @@ impl ConnectionFormState {
         if name.is_empty() {
             return Err("Name is required".into());
         }
+
+        if self.driver == FormDriver::Sqlite {
+            // SQLite is a local file: only the name and path matter.
+            if db_field.is_empty() {
+                return Err("Path is required".into());
+            }
+            return Ok(ConnectionConfig {
+                name: name.to_string(),
+                database: DatabaseConfig::Sqlite(SqliteParams {
+                    path: db_field.to_string(),
+                }),
+                default_mode: None,
+                locked_mode: None,
+            });
+        }
+
         if host.is_empty() {
             return Err("Host is required".into());
         }
@@ -275,6 +358,19 @@ impl ConnectionFormState {
                     locked_mode: None,
                 })
             }
+            FormDriver::Mysql => Ok(ConnectionConfig {
+                name: name.to_string(),
+                database: DatabaseConfig::Mysql(MySqlParams {
+                    host: host.to_string(),
+                    port,
+                    db: db_field.to_string(),
+                    username: username.to_string(),
+                    password,
+                }),
+                default_mode: None,
+                locked_mode: None,
+            }),
+            FormDriver::Sqlite => unreachable!("handled above"),
         }
     }
 }
@@ -285,10 +381,7 @@ pub enum TreeRow {
     /// A project node; its connections appear below when expanded.
     Project(usize),
     /// A connection nested under `project`.
-    Conn {
-        project: usize,
-        conn: usize,
-    },
+    Conn { project: usize, conn: usize },
 }
 
 pub struct ConnectionsState {

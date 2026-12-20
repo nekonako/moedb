@@ -30,17 +30,20 @@ pub fn render(frame: &mut Frame, state: &State) {
             editing,
             ..
         } => render_project_form(
-            frame, area, name, error.as_deref(), editing.map(|_| "Rename Project").unwrap_or("New Project"),
-        ),
-        Dialog::DeleteProjectConfirm {
-            name,
-            index,
-            ..
-        } => render_delete_project_confirm(
             frame,
             area,
             name,
-            state.connections.projects.get(*index)
+            error.as_deref(),
+            editing.map(|_| "Rename Project").unwrap_or("New Project"),
+        ),
+        Dialog::DeleteProjectConfirm { name, index, .. } => render_delete_project_confirm(
+            frame,
+            area,
+            name,
+            state
+                .connections
+                .projects
+                .get(*index)
                 .map(|p| p.connections.len())
                 .unwrap_or(0),
         ),
@@ -332,7 +335,13 @@ fn render_delete_confirm(frame: &mut Frame, area: Rect, name: &str) {
     frame.render_widget(Paragraph::new(text), inner);
 }
 
-fn render_project_form(frame: &mut Frame, area: Rect, name: &str, error: Option<&str>, title: &str) {
+fn render_project_form(
+    frame: &mut Frame,
+    area: Rect,
+    name: &str,
+    error: Option<&str>,
+    title: &str,
+) {
     let modal = centered_fixed(58, 9, area);
     let inner = clear_modal(frame, modal, title, ACCENT);
     let mut lines = vec![
@@ -698,7 +707,10 @@ fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>> {
         kv("C / q / Ctrl+C", "Disconnect active DB / quit dbx"),
         Line::from(""),
         section("PROJECTS"),
-        kv("j/k  Enter  Bksp", "Navigate / open project / back to project list"),
+        kv(
+            "j/k  Enter  Bksp",
+            "Navigate / open project / back to project list",
+        ),
         kv("a / e / d", "Create / rename / delete project"),
         Line::from(""),
         section("CONNECTIONS"),

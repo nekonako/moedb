@@ -5,13 +5,13 @@
 
 _Generated: 2026-12-21_
 
-_Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies_
+_Stats: 69 modules · 882 items · 155/882 (17%) documented · 1379 dependencies_
 
 ## `crate::action`
 
 ### `src/action.rs`
 - **[E]** `pub enum SplitDrag` — _Which workspace splitter a mouse drag is currently adjusting._ `(L5-L10)`
-- **[E]** `pub enum Action` — _Input event for `update()`. `Clone` is required by the per-domain_ `(L12-L286)`
+- **[E]** `pub enum Action` — _Input event for `update()`. `Clone` is required by the per-domain_ `(L12-L288)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `QueryResult`→`database::value` · `Connection`→`database::connection` · `ResultView`→`database::result_view` · `SplitDrag`→`action` · `Project`→`config` · `Config`→`config` · `DbMode`→`mode` · `Focus`→`state` +1
 
 ## `crate::app`
@@ -151,25 +151,29 @@ _Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies
 - **[S]** `pub struct PgParams` _(undocumented)_ `(L56-L62)`
 - **[S]** `pub struct RedisParams` _(undocumented)_ `(L66-L71)`
 - **[S]** `pub struct MongoParams` _(undocumented)_ `(L75-L83)`
-- **[E]** `pub enum DatabaseConfig` _(undocumented)_ `(L87-L91)`
-  - deps: `RedisParams`→`config` · `MongoParams`→`config` · `PgParams`→`config`
-- **`impl DatabaseConfig`** `(L93-L109)`
-- **[f]** `pub fn driver_key(&self) -> &'static str` _(undocumented)_ `(L94-L100)`
-- **[f]** `pub fn endpoint(&self) -> String` _(undocumented)_ `(L102-L108)`
-- **[f]** `pub fn parse_mongo_url(raw: &str) -> Result<MongoParams, String>` — _Parse a MongoDB URI (`mongodb://` or `mongodb+srv://`) into params._ `(L111-L170)`
+- **[S]** `pub struct MySqlParams` _(undocumented)_ `(L87-L93)`
+- **[S]** `pub struct SqliteParams` _(undocumented)_ `(L97-L100)`
+- **[E]** `pub enum DatabaseConfig` _(undocumented)_ `(L104-L110)`
+  - deps: `SqliteParams`→`config` · `RedisParams`→`config` · `MongoParams`→`config` · `MySqlParams`→`config` · `PgParams`→`config`
+- **`impl DatabaseConfig`** `(L112-L132)`
+- **[f]** `pub fn driver_key(&self) -> &'static str` _(undocumented)_ `(L113-L121)`
+- **[f]** `pub fn endpoint(&self) -> String` _(undocumented)_ `(L123-L131)`
+- **[f]** `pub fn parse_mysql_url(raw: &str) -> Result<MySqlParams, String>` — _Parse a MySQL/MariaDB URL (`mysql://`) into params._ `(L134-L186)`
+  - deps: `MySqlParams`→`config`
+- **[f]** `pub fn parse_mongo_url(raw: &str) -> Result<MongoParams, String>` — _Parse a MongoDB URI (`mongodb://` or `mongodb+srv://`) into params._ `(L188-L247)`
   - deps: `MongoParams`→`config`
-- **[f]** `fn decode_percent(input: &str) -> String` _(undocumented)_ `(L172-L188)`
-- **[f]** `pub fn parse_postgres_url(raw: &str) -> Result<PgParams, String>` — _Parse a PostgreSQL URI (`postgres://` or `postgresql://`) into `PgParams`._ `(L190-L272)`
+- **[f]** `fn decode_percent(input: &str) -> String` _(undocumented)_ `(L249-L265)`
+- **[f]** `pub fn parse_postgres_url(raw: &str) -> Result<PgParams, String>` — _Parse a PostgreSQL URI (`postgres://` or `postgresql://`) into `PgParams`._ `(L267-L349)`
   - deps: `PgParams`→`config`
-- **[f]** `fn percent_decode(input: &str) -> Result<String, String>` _(undocumented)_ `(L274-L295)`
-- **[f]** `pub fn default_path() -> PathBuf` _(undocumented)_ `(L297-L305)`
-- **[f]** `pub fn load(path: &Path) -> Result<Config>` _(undocumented)_ `(L307-L317)`
+- **[f]** `fn percent_decode(input: &str) -> Result<String, String>` _(undocumented)_ `(L351-L372)`
+- **[f]** `pub fn default_path() -> PathBuf` _(undocumented)_ `(L374-L382)`
+- **[f]** `pub fn load(path: &Path) -> Result<Config>` _(undocumented)_ `(L384-L394)`
   - deps: `Config`→`config`
-- **[f]** `pub fn save(config: &Config, path: &Path) -> Result<()>` _(undocumented)_ `(L319-L327)`
+- **[f]** `pub fn save(config: &Config, path: &Path) -> Result<()>` _(undocumented)_ `(L396-L404)`
   - deps: `Config`→`config`
-- **[#]** `mod tests` _(undocumented)_ `(L330-L353)`
-- **[f]** `fn parses_postgres_url_with_encoding_and_ignores_query_params()` _(undocumented)_ `(L334-L344)`
-- **[f]** `fn parses_minimal_url_with_defaults_and_ipv6()` _(undocumented)_ `(L347-L352)`
+- **[#]** `mod tests` _(undocumented)_ `(L407-L430)`
+- **[f]** `fn parses_postgres_url_with_encoding_and_ignores_query_params()` _(undocumented)_ `(L411-L421)`
+- **[f]** `fn parses_minimal_url_with_defaults_and_ipv6()` _(undocumented)_ `(L424-L429)`
 
 ## `crate::database`
 
@@ -185,8 +189,8 @@ _Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies
 - **[#]** `mod result_view` _(undocumented)_ `(L9-L9)`
 - **[#]** `mod sql_safety` _(undocumented)_ `(L10-L10)`
 - **[#]** `mod value` _(undocumented)_ `(L11-L11)`
-- **[f]** `pub fn connect(cfg: &DatabaseConfig) -> BoxFuture<'_, DbResult<Box<dyn Connection>>>` _(undocumented)_ `(L24-L39)`
-  - deps: `MongoConnection`→`database::adapters::mongo` · `RedisConnection`→`database::adapters::redis` · `DatabaseConfig`→`config` · `Connection`→`database::connection` · `DbResult`→`database::error`
+- **[f]** `pub fn connect(cfg: &DatabaseConfig) -> BoxFuture<'_, DbResult<Box<dyn Connection>>>` _(undocumented)_ `(L24-L47)`
+  - deps: `SqliteConnection`→`database::adapters::sqlite` · `MongoConnection`→`database::adapters::mongo` · `MySqlConnection`→`database::adapters::mysql` · `RedisConnection`→`database::adapters::redis` · `DatabaseConfig`→`config` · `Connection`→`database::connection` · `DbResult`→`database::error`
 
 ## `crate::effect`
 
@@ -345,27 +349,29 @@ _Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies
   - deps: `Effect`→`effect` · `Focus`→`state` · `State`→`state`
 - **[f]** `pub(super) fn build_palette_items(state: &State) -> Vec<PaletteItem>` _(undocumented)_ `(L203-L378)`
   - deps: `PaletteTarget`→`state::palette` · `Connections`→`effect` · `PaletteItem`→`state::palette` · `Connection`→`database::connection` · `Project`→`config` · `Column`→`database::value` · `Focus`→`state` · `State`→`state`
-- **[f]** `pub(super) fn execute_palette_target(state: &mut State, target: PaletteTarget) -> Vec<Effect>` _(undocumented)_ `(L380-L445)`
+- **[f]** `pub(super) fn execute_palette_target(state: &mut State, target: PaletteTarget) -> Vec<Effect>` _(undocumented)_ `(L380-L443)`
   - deps: `PaletteTarget`→`state::palette` · `Action`→`action` · `Effect`→`effect` · `Focus`→`state` · `State`→`state`
-- **[f]** `pub(super) fn editor_prefix(state: &State) -> Option<String>` _(undocumented)_ `(L447-L451)`
+- **[f]** `pub(super) fn editor_prefix(state: &State) -> Option<String>` _(undocumented)_ `(L445-L449)`
   - deps: `State`→`state`
-- **[f]** `pub(super) fn completion_word(state: &State) -> String` _(undocumented)_ `(L453-L457)`
+- **[f]** `pub(super) fn completion_word(state: &State) -> String` _(undocumented)_ `(L451-L455)`
   - deps: `State`→`state`
-- **[f]** `pub(super) fn recompute_completion(state: &mut State) -> Option<Effect>` — _Recompute popup items for the current cursor context; spawn a schema_ `(L459-L482)`
+- **[f]** `pub(super) fn recompute_completion(state: &mut State) -> Option<Effect>` — _Recompute popup items for the current cursor context; spawn a schema_ `(L457-L480)`
   - deps: `Effect`→`effect` · `State`→`state`
-- **[f]** `pub(super) fn completion_on_edit(state: &mut State) -> Option<Effect>` — _Live-filter the popup after an edit (no-op while it is closed)._ `(L484-L496)`
+- **[f]** `pub(super) fn completion_on_edit(state: &mut State) -> Option<Effect>` — _Live-filter the popup after an edit (no-op while it is closed)._ `(L482-L494)`
   - deps: `Effect`→`effect` · `State`→`state`
-- **[f]** `pub(super) fn auto_complete(state: &mut State) -> Option<Effect>` — _Auto-open / live-filter the popup as the user types._ `(L498-L535)`
+- **[f]** `pub(super) fn auto_complete(state: &mut State) -> Option<Effect>` — _Auto-open / live-filter the popup as the user types._ `(L496-L533)`
   - deps: `Effect`→`effect` · `State`→`state`
-- **[f]** `pub(super) fn node_by_name_path<'a>( node: &'a mut TreeNode, names: &[String], ) -> Option<&'a mut TreeNode>` — _Find a tree node by its name path (mirrors explorer indices by name)._ `(L537-L547)`
+- **[f]** `pub(super) fn node_by_name_path<'a>( node: &'a mut TreeNode, names: &[String], ) -> Option<&'a mut TreeNode>` — _Find a tree node by its name path (mirrors explorer indices by name)._ `(L535-L545)`
   - deps: `TreeNode`→`state::explorer`
 
 ## `crate::database::adapters`
 
 ### `src/database/adapters/mod.rs`
 - **[#]** `mod mongo` _(undocumented)_ `(L1-L1)`
-- **[#]** `mod postgres` _(undocumented)_ `(L2-L2)`
-- **[#]** `mod redis` _(undocumented)_ `(L3-L3)`
+- **[#]** `mod mysql` _(undocumented)_ `(L2-L2)`
+- **[#]** `mod postgres` _(undocumented)_ `(L3-L3)`
+- **[#]** `mod redis` _(undocumented)_ `(L4-L4)`
+- **[#]** `mod sqlite` _(undocumented)_ `(L5-L5)`
 
 ## `crate::database::browser`
 
@@ -534,54 +540,54 @@ _Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies
 
 ### `src/state/connections.rs`
 - **[C]** `const FORM_FIELDS` _(undocumented)_ `(L6-L6)`
-- **[E]** `pub enum FormDriver` — _Driver selected in the connection form (row 6, cycled with Left/Right)._ `(L8-L15)`
-- **`impl FormDriver`** `(L17-L36)`
-- **[f]** `pub fn name(self) -> &'static str` _(undocumented)_ `(L18-L24)`
-- **[f]** `pub fn cycle(self, delta: isize) -> Self` — _Cycles through the drivers, wrapping around._ `(L26-L35)`
-- **[S]** `pub struct ConnectionFormState` _(undocumented)_ `(L39-L45)`
+- **[E]** `pub enum FormDriver` — _Driver selected in the connection form (row 6, cycled with Left/Right)._ `(L8-L17)`
+- **`impl FormDriver`** `(L19-L48)`
+- **[f]** `pub fn name(self) -> &'static str` _(undocumented)_ `(L20-L28)`
+- **[f]** `pub fn cycle(self, delta: isize) -> Self` — _Cycles through the drivers, wrapping around._ `(L30-L47)`
+- **[S]** `pub struct ConnectionFormState` _(undocumented)_ `(L51-L57)`
   - deps: `FormDriver`→`state::connections`
-- **`impl ConnectionFormState`** `(L47-L280)`
-- **[f]** `pub fn new_postgres() -> Self` _(undocumented)_ `(L48-L63)`
+- **`impl ConnectionFormState`** `(L59-L376)`
+- **[f]** `pub fn new_postgres() -> Self` _(undocumented)_ `(L60-L75)`
   - deps: `FormDriver`→`state::connections`
-- **[f]** `pub fn edit(index: usize, cfg: &ConnectionConfig) -> Self` — _Prefill the form from a stored connection (any driver). TODO(driver-form):_ `(L65-L101)`
+- **[f]** `pub fn edit(index: usize, cfg: &ConnectionConfig) -> Self` — _Prefill the form from a stored connection (any driver). TODO(driver-form):_ `(L77-L129)`
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `FormDriver`→`state::connections`
-- **[f]** `pub fn apply_url(&mut self, url: &str) -> Result<(), String>` _(undocumented)_ `(L103-L137)`
+- **[f]** `pub fn apply_url(&mut self, url: &str) -> Result<(), String>` _(undocumented)_ `(L131-L190)`
   - deps: `FormDriver`→`state::connections`
-- **[f]** `pub fn move_field(&mut self, delta: isize)` _(undocumented)_ `(L139-L144)`
-- **[f]** `pub fn cycle_driver(&mut self, delta: isize)` — _Switches the driver and adjusts defaults that don't carry over:_ `(L146-L174)`
+- **[f]** `pub fn move_field(&mut self, delta: isize)` _(undocumented)_ `(L192-L197)`
+- **[f]** `pub fn cycle_driver(&mut self, delta: isize)` — _Switches the driver and adjusts defaults that don't carry over:_ `(L199-L241)`
   - deps: `FormDriver`→`state::connections`
-- **[f]** `pub fn insert_char(&mut self, ch: char)` _(undocumented)_ `(L176-L182)`
-- **[f]** `pub fn backspace(&mut self)` _(undocumented)_ `(L184-L190)`
-- **[f]** `pub fn clear_field(&mut self)` _(undocumented)_ `(L192-L198)`
-- **[f]** `pub fn build(&self) -> Result<ConnectionConfig, String>` _(undocumented)_ `(L200-L279)`
-  - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `RedisParams`→`config` · `MongoParams`→`config` · `FormDriver`→`state::connections` · `PgParams`→`config`
-- **[E]** `pub enum TreeRow` — _One visible row of the project tree._ `(L282-L292)`
+- **[f]** `pub fn insert_char(&mut self, ch: char)` _(undocumented)_ `(L243-L249)`
+- **[f]** `pub fn backspace(&mut self)` _(undocumented)_ `(L251-L257)`
+- **[f]** `pub fn clear_field(&mut self)` _(undocumented)_ `(L259-L265)`
+- **[f]** `pub fn build(&self) -> Result<ConnectionConfig, String>` _(undocumented)_ `(L267-L375)`
+  - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `SqliteParams`→`config` · `RedisParams`→`config` · `MongoParams`→`config` · `MySqlParams`→`config` · `FormDriver`→`state::connections` · `PgParams`→`config`
+- **[E]** `pub enum TreeRow` — _One visible row of the project tree._ `(L378-L385)`
   - deps: `Project`→`config`
-- **[S]** `pub struct ConnectionsState` _(undocumented)_ `(L294-L309)`
+- **[S]** `pub struct ConnectionsState` _(undocumented)_ `(L387-L402)`
   - deps: `ConnectionConfig`→`config` · `Connections`→`effect` · `Project`→`config`
-- **`impl ConnectionsState`** `(L311-L476)`
-- **[f]** `pub fn new(config: &Config) -> Self` _(undocumented)_ `(L312-L324)`
+- **`impl ConnectionsState`** `(L404-L569)`
+- **[f]** `pub fn new(config: &Config) -> Self` _(undocumented)_ `(L405-L417)`
   - deps: `Config`→`config`
-- **[f]** `pub fn visible_rows(&self) -> Vec<TreeRow>` — _The flat list of rows currently visible in the tree._ `(L326-L341)`
+- **[f]** `pub fn visible_rows(&self) -> Vec<TreeRow>` — _The flat list of rows currently visible in the tree._ `(L419-L434)`
   - deps: `Project`→`config` · `TreeRow`→`state::connections`
-- **[f]** `pub fn selected_row(&self) -> Option<TreeRow>` _(undocumented)_ `(L343-L345)`
+- **[f]** `pub fn selected_row(&self) -> Option<TreeRow>` _(undocumented)_ `(L436-L438)`
   - deps: `TreeRow`→`state::connections`
-- **[f]** `pub fn row_of(&self, project: usize, conn: usize) -> Option<usize>` — _Row index of the connection at (`project`, `conn`), if visible._ `(L347-L352)`
+- **[f]** `pub fn row_of(&self, project: usize, conn: usize) -> Option<usize>` — _Row index of the connection at (`project`, `conn`), if visible._ `(L440-L445)`
   - deps: `TreeRow`→`state::connections`
-- **[f]** `pub fn move_selection(&mut self, delta: isize)` — _Move the tree cursor (clamped, no wrap) and re-sync the target project._ `(L354-L363)`
-- **[f]** `pub fn jump_top(&mut self)` _(undocumented)_ `(L365-L368)`
-- **[f]** `pub fn jump_bottom(&mut self)` _(undocumented)_ `(L370-L376)`
-- **[f]** `pub fn toggle_selected(&mut self)` — _Toggle the fold state of the selected project — or of the project a_ `(L378-L390)`
+- **[f]** `pub fn move_selection(&mut self, delta: isize)` — _Move the tree cursor (clamped, no wrap) and re-sync the target project._ `(L447-L456)`
+- **[f]** `pub fn jump_top(&mut self)` _(undocumented)_ `(L458-L461)`
+- **[f]** `pub fn jump_bottom(&mut self)` _(undocumented)_ `(L463-L469)`
+- **[f]** `pub fn toggle_selected(&mut self)` — _Toggle the fold state of the selected project — or of the project a_ `(L471-L483)`
   - deps: `Project`→`config` · `TreeRow`→`state::connections`
-- **[f]** `pub fn open_project_at(&mut self, index: usize)` — _Select project `index` (expand + cursor + sync). Convenience for tests_ `(L392-L407)`
+- **[f]** `pub fn open_project_at(&mut self, index: usize)` — _Select project `index` (expand + cursor + sync). Convenience for tests_ `(L485-L500)`
   - deps: `Project`→`config` · `TreeRow`→`state::connections`
-- **[f]** `pub fn sync_target(&mut self)` — _Re-derive `open_project` / `items` / `selected` from the tree cursor._ `(L409-L428)`
+- **[f]** `pub fn sync_target(&mut self)` — _Re-derive `open_project` / `items` / `selected` from the tree cursor._ `(L502-L521)`
   - deps: `Project`→`config` · `TreeRow`→`state::connections`
-- **[f]** `pub fn clamp_tree(&mut self)` — _After `projects` changes (CRUD, config reload): fix `expanded`'s_ `(L430-L441)`
-- **[f]** `pub fn move_to_connection(&mut self, name: &str) -> bool` — _Move the tree cursor to the named connection's row, expanding its_ `(L443-L459)`
-- **[f]** `pub fn find_config(&self, name: &str) -> Option<&ConnectionConfig>` — _Find a saved connection by name across all projects (e.g. for_ `(L461-L468)`
+- **[f]** `pub fn clamp_tree(&mut self)` — _After `projects` changes (CRUD, config reload): fix `expanded`'s_ `(L523-L534)`
+- **[f]** `pub fn move_to_connection(&mut self, name: &str) -> bool` — _Move the tree cursor to the named connection's row, expanding its_ `(L536-L552)`
+- **[f]** `pub fn find_config(&self, name: &str) -> Option<&ConnectionConfig>` — _Find a saved connection by name across all projects (e.g. for_ `(L554-L561)`
   - deps: `ConnectionConfig`→`config`
-- **[f]** `pub fn to_config(&self) -> Config` _(undocumented)_ `(L470-L475)`
+- **[f]** `pub fn to_config(&self) -> Config` _(undocumented)_ `(L563-L568)`
   - deps: `Config`→`config`
 
 ## `crate::state::data_viewer`
@@ -689,19 +695,19 @@ _Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies
 ## `crate::state::palette`
 
 ### `src/state/palette.rs`
-- **[E]** `pub enum PaletteTarget` _(undocumented)_ `(L4-L34)`
+- **[E]** `pub enum PaletteTarget` _(undocumented)_ `(L4-L36)`
   - deps: `Focus`→`state`
-- **[S]** `pub struct PaletteItem` _(undocumented)_ `(L37-L42)`
+- **[S]** `pub struct PaletteItem` _(undocumented)_ `(L39-L44)`
   - deps: `PaletteTarget`→`state::palette`
-- **[S]** `pub struct PaletteState` _(undocumented)_ `(L45-L49)`
+- **[S]** `pub struct PaletteState` _(undocumented)_ `(L47-L51)`
   - deps: `PaletteItem`→`state::palette`
-- **`impl PaletteState`** `(L51-L100)`
-- **[f]** `pub fn new(items: Vec<PaletteItem>) -> Self` _(undocumented)_ `(L52-L58)`
+- **`impl PaletteState`** `(L53-L102)`
+- **[f]** `pub fn new(items: Vec<PaletteItem>) -> Self` _(undocumented)_ `(L54-L60)`
   - deps: `PaletteItem`→`state::palette`
-- **[f]** `pub fn filtered_indices(&self) -> Vec<usize>` _(undocumented)_ `(L60-L76)`
-- **[f]** `pub fn move_selection(&mut self, delta: isize)` _(undocumented)_ `(L78-L85)`
-- **[f]** `pub fn clamp_selection(&mut self)` _(undocumented)_ `(L87-L94)`
-- **[f]** `pub fn selected_item(&self) -> Option<&PaletteItem>` _(undocumented)_ `(L96-L99)`
+- **[f]** `pub fn filtered_indices(&self) -> Vec<usize>` _(undocumented)_ `(L62-L78)`
+- **[f]** `pub fn move_selection(&mut self, delta: isize)` _(undocumented)_ `(L80-L87)`
+- **[f]** `pub fn clamp_selection(&mut self)` _(undocumented)_ `(L89-L96)`
+- **[f]** `pub fn selected_item(&self) -> Option<&PaletteItem>` _(undocumented)_ `(L98-L101)`
   - deps: `PaletteItem`→`state::palette`
 
 ## `crate::state::query_editor`
@@ -892,7 +898,7 @@ _Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies
   - deps: `Effect`→`effect` · `DbMode`→`mode` · `State`→`state`
 - **[f]** `fn mode_notice(target: crate::mode::DbMode) -> &'static str` — _Short status notice for the newly selected mode._ `(L91-L97)`
   - deps: `DbMode`→`mode`
-- **[f]** `pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>>` _(undocumented)_ `(L106-L637)`
+- **[f]** `pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>>` _(undocumented)_ `(L106-L636)`
   - deps: `ConnectionFormState`→`state::connections` · `WorkspaceState`→`state::workspace` · `Connections`→`effect` · `NoticeKind`→`state` · `LoadState`→`state::explorer` · `Project`→`config` · `TreeRow`→`state::connections` · `Action`→`action` · `Config`→`config` · `Effect`→`effect` +5
 
 ## `crate::update::editor`
@@ -960,79 +966,79 @@ _Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `ResultView`→`database::result_view` · `Action`→`action`
 - **[f]** `fn preview_loaded_preserves_has_more_and_targets_original_tab()` _(undocumented)_ `(L194-L257)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `QueryResult`→`database::value` · `Action`→`action` · `Effect`→`effect` · `Column`→`database::value` · `Value`→`database::value` · `Node`→`database::node`
-- **[f]** `fn connection_form_validates_and_saves()` _(undocumented)_ `(L260-L284)`
+- **[f]** `fn connection_form_validates_and_saves()` _(undocumented)_ `(L260-L281)`
   - deps: `Project`→`config` · `Action`→`action` · `Effect`→`effect` · `Dialog`→`state`
-- **[f]** `fn editor_state() -> State` _(undocumented)_ `(L288-L300)`
+- **[f]** `fn editor_state() -> State` _(undocumented)_ `(L285-L297)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `Action`→`action` · `State`→`state`
-- **[f]** `fn type_text(state: &mut State, text: &str) -> Vec<Effect>` _(undocumented)_ `(L302-L308)`
+- **[f]** `fn type_text(state: &mut State, text: &str) -> Vec<Effect>` _(undocumented)_ `(L299-L305)`
   - deps: `Action`→`action` · `Effect`→`effect` · `State`→`state`
-- **[f]** `fn seed_cache(state: &mut State)` _(undocumented)_ `(L310-L316)`
+- **[f]** `fn seed_cache(state: &mut State)` _(undocumented)_ `(L307-L313)`
   - deps: `State`→`state`
-- **[f]** `fn toggle_completion_opens_and_closes_popup()` _(undocumented)_ `(L319-L334)`
+- **[f]** `fn toggle_completion_opens_and_closes_popup()` _(undocumented)_ `(L316-L331)`
   - deps: `Action`→`action`
-- **[f]** `fn typing_from_completes_cached_tables()` _(undocumented)_ `(L337-L349)`
+- **[f]** `fn typing_from_completes_cached_tables()` _(undocumented)_ `(L334-L346)`
   - deps: `CompletionKind`→`completion`
-- **[f]** `fn dot_qualifier_fetches_columns_and_completes_them()` _(undocumented)_ `(L352-L380)`
+- **[f]** `fn dot_qualifier_fetches_columns_and_completes_them()` _(undocumented)_ `(L349-L377)`
   - deps: `CompletionKind`→`completion` · `Action`→`action` · `Effect`→`effect` · `Column`→`database::value` · `Node`→`database::node`
-- **[f]** `fn accept_inserts_selected_item()` _(undocumented)_ `(L383-L391)`
+- **[f]** `fn accept_inserts_selected_item()` _(undocumented)_ `(L380-L388)`
   - deps: `Action`→`action`
-- **[f]** `fn esc_closes_popup_and_extensions_stay_dismissed()` _(undocumented)_ `(L394-L411)`
+- **[f]** `fn esc_closes_popup_and_extensions_stay_dismissed()` _(undocumented)_ `(L391-L408)`
   - deps: `Action`→`action`
-- **[f]** `fn editor_undo_redo_roundtrip()` _(undocumented)_ `(L414-L455)`
+- **[f]** `fn editor_undo_redo_roundtrip()` _(undocumented)_ `(L411-L452)`
   - deps: `Action`→`action`
-- **[f]** `fn editor_undo_redo_follows_keymap()` _(undocumented)_ `(L458-L468)`
+- **[f]** `fn editor_undo_redo_follows_keymap()` _(undocumented)_ `(L455-L465)`
   - deps: `Action`→`action` · `Focus`→`state`
-- **[f]** `fn children_loaded_populates_schema_cache()` _(undocumented)_ `(L471-L494)`
+- **[f]** `fn children_loaded_populates_schema_cache()` _(undocumented)_ `(L468-L491)`
   - deps: `Action`→`action` · `Node`→`database::node`
-- **[f]** `fn switching_connection_preserves_explorer_tree_and_schema_cache()` _(undocumented)_ `(L499-L561)`
+- **[f]** `fn switching_connection_preserves_explorer_tree_and_schema_cache()` _(undocumented)_ `(L496-L558)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `LoadState`→`state::explorer` · `Action`→`action` · `Effect`→`effect` · `Node`→`database::node`
-- **[f]** `fn cycle_connection_wraps_between_open_connections()` _(undocumented)_ `(L564-L583)`
+- **[f]** `fn cycle_connection_wraps_between_open_connections()` _(undocumented)_ `(L561-L580)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `Action`→`action`
-- **[f]** `fn connect_index_on_open_connection_switches_without_network()` _(undocumented)_ `(L586-L626)`
+- **[f]** `fn connect_index_on_open_connection_switches_without_network()` _(undocumented)_ `(L583-L623)`
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `Connections`→`effect` · `PgParams`→`config` · `Project`→`config` · `Action`→`action` · `Effect`→`effect` · `Screen`→`state`
-- **[f]** `fn disconnect_clears_connection_cache()` _(undocumented)_ `(L629-L660)`
+- **[f]** `fn disconnect_clears_connection_cache()` _(undocumented)_ `(L626-L657)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `Action`→`action`
-- **[f]** `fn connect_with_caps(state: &mut State, caps: DbCapabilities)` _(undocumented)_ `(L662-L671)`
+- **[f]** `fn connect_with_caps(state: &mut State, caps: DbCapabilities)` _(undocumented)_ `(L659-L668)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `Action`→`action` · `State`→`state`
-- **[f]** `fn cancel_capability_is_opt_in()` _(undocumented)_ `(L674-L684)`
+- **[f]** `fn cancel_capability_is_opt_in()` _(undocumented)_ `(L671-L681)`
   - deps: `DbCapabilities`→`database::connection`
-- **[f]** `fn notice_contains(state: &State, needle: &str) -> bool` _(undocumented)_ `(L686-L691)`
+- **[f]** `fn notice_contains(state: &State, needle: &str) -> bool` _(undocumented)_ `(L683-L688)`
   - deps: `State`→`state`
-- **[f]** `fn explain_analyze_gated_without_capability()` _(undocumented)_ `(L694-L709)`
+- **[f]** `fn explain_analyze_gated_without_capability()` _(undocumented)_ `(L691-L706)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action`
-- **[f]** `fn run_all_gated_without_multi_statement_capability()` _(undocumented)_ `(L712-L730)`
+- **[f]** `fn run_all_gated_without_multi_statement_capability()` _(undocumented)_ `(L709-L727)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action` · `Effect`→`effect`
-- **[f]** `fn sql_guards_skipped_without_capability()` _(undocumented)_ `(L733-L751)`
+- **[f]** `fn sql_guards_skipped_without_capability()` _(undocumented)_ `(L730-L748)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action` · `Effect`→`effect` · `Dialog`→`state`
-- **[f]** `fn row_editing_and_fk_jump_gated_without_capability()` _(undocumented)_ `(L754-L765)`
+- **[f]** `fn row_editing_and_fk_jump_gated_without_capability()` _(undocumented)_ `(L751-L762)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action`
-- **[f]** `fn form_builds_redis_connection()` _(undocumented)_ `(L768-L800)`
+- **[f]** `fn form_builds_redis_connection()` _(undocumented)_ `(L765-L794)`
   - deps: `DatabaseConfig`→`config` · `Project`→`config` · `Action`→`action` · `Effect`→`effect`
-- **[f]** `fn redis_db_field_validated_and_driver_row_not_typed()` _(undocumented)_ `(L803-L838)`
+- **[f]** `fn redis_db_field_validated_and_driver_row_not_typed()` _(undocumented)_ `(L797-L832)`
   - deps: `FormDriver`→`state::connections` · `Action`→`action` · `Dialog`→`state`
-- **[f]** `fn mode_of(state: &State, conn: &str) -> crate::mode::DbMode` _(undocumented)_ `(L842-L844)`
+- **[f]** `fn mode_of(state: &State, conn: &str) -> crate::mode::DbMode` _(undocumented)_ `(L836-L838)`
   - deps: `DbMode`→`mode` · `State`→`state`
-- **[f]** `fn set_editor(state: &mut State, sql: &str)` _(undocumented)_ `(L846-L855)`
+- **[f]** `fn set_editor(state: &mut State, sql: &str)` _(undocumented)_ `(L840-L849)`
   - deps: `State`→`state`
-- **[f]** `fn read_only_mode_blocks_writes_and_allows_reads()` _(undocumented)_ `(L858-L879)`
+- **[f]** `fn read_only_mode_blocks_writes_and_allows_reads()` _(undocumented)_ `(L852-L873)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action` · `Effect`→`effect` · `DbMode`→`mode`
-- **[f]** `fn read_only_to_read_write_requires_confirmation()` _(undocumented)_ `(L882-L906)`
+- **[f]** `fn read_only_to_read_write_requires_confirmation()` _(undocumented)_ `(L876-L900)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action` · `Effect`→`effect` · `DbMode`→`mode` · `Dialog`→`state`
-- **[f]** `fn read_only_blocks_row_edit_submit()` _(undocumented)_ `(L909-L967)`
+- **[f]** `fn read_only_blocks_row_edit_submit()` _(undocumented)_ `(L903-L961)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action` · `Effect`→`effect` · `DbMode`→`mode` · `Dialog`→`state`
-- **[f]** `fn read_only_blocks_row_delete_confirm()` _(undocumented)_ `(L970-L1001)`
+- **[f]** `fn read_only_blocks_row_delete_confirm()` _(undocumented)_ `(L964-L995)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action` · `DbMode`→`mode` · `Dialog`→`state`
-- **[f]** `fn cancel_query_dismisses_stuck_results_spinner()` _(undocumented)_ `(L1004-L1028)`
+- **[f]** `fn cancel_query_dismisses_stuck_results_spinner()` _(undocumented)_ `(L998-L1022)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action`
-- **[f]** `fn redis_read_only_guard_uses_command_whitelist()` _(undocumented)_ `(L1031-L1058)`
+- **[f]** `fn redis_read_only_guard_uses_command_whitelist()` _(undocumented)_ `(L1025-L1052)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `Action`→`action` · `Effect`→`effect` · `DbMode`→`mode`
-- **[f]** `fn project_crud_flow()` _(undocumented)_ `(L1061-L1137)`
+- **[f]** `fn project_crud_flow()` _(undocumented)_ `(L1055-L1131)`
   - deps: `Connections`→`effect` · `Project`→`config` · `TreeRow`→`state::connections` · `Action`→`action` · `Effect`→`effect` · `Screen`→`state` · `Dialog`→`state`
-- **[f]** `fn tree_toggle_collapses_and_hides_connections()` _(undocumented)_ `(L1140-L1190)`
+- **[f]** `fn tree_toggle_collapses_and_hides_connections()` _(undocumented)_ `(L1134-L1184)`
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `PgParams`→`config` · `Project`→`config` · `TreeRow`→`state::connections` · `Action`→`action`
-- **[f]** `fn legacy_config_migrates_to_default_project()` _(undocumented)_ `(L1193-L1212)`
+- **[f]** `fn legacy_config_migrates_to_default_project()` _(undocumented)_ `(L1187-L1206)`
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `PgParams`→`config` · `Config`→`config`
-- **[f]** `fn save_round_trip_keeps_projects_and_drops_legacy()` _(undocumented)_ `(L1215-L1246)`
+- **[f]** `fn save_round_trip_keeps_projects_and_drops_legacy()` _(undocumented)_ `(L1209-L1240)`
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `PgParams`→`config` · `Project`→`config` · `Config`→`config`
 
 ## `crate::update::viewer`
@@ -1048,134 +1054,192 @@ _Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies
 ### `src/database/adapters/mongo/mod.rs`
 > MongoDB adapter — a minimal mongo-shell dialect on the official driver. 
 
-- **[C]** `const CONNECT_TIMEOUT` _(undocumented)_ `(L42-L42)`
-- **[C]** `const QUERY_TIMEOUT` _(undocumented)_ `(L43-L43)`
-- **[C]** `const DEFAULT_LIMIT` — _Rows fetched for `find`/`aggregate` when the user gives no limit._ `(L44-L45)`
-- **[S]** `pub struct MongoConnection` _(undocumented)_ `(L47-L52)`
-- **[f]** `fn percent_encode(input: &str) -> String` _(undocumented)_ `(L54-L65)`
-- **[f]** `fn build_uri(params: &MongoParams) -> String` _(undocumented)_ `(L67-L81)`
+- **[C]** `const CONNECT_TIMEOUT` _(undocumented)_ `(L46-L46)`
+- **[C]** `const QUERY_TIMEOUT` _(undocumented)_ `(L47-L47)`
+- **[C]** `const DEFAULT_LIMIT` — _Rows fetched for `find`/`aggregate` when the user gives no limit._ `(L48-L49)`
+- **[S]** `pub struct MongoConnection` _(undocumented)_ `(L51-L56)`
+- **[f]** `fn percent_encode(input: &str) -> String` _(undocumented)_ `(L58-L69)`
+- **[f]** `fn build_uri(params: &MongoParams) -> String` _(undocumented)_ `(L71-L89)`
   - deps: `MongoParams`→`config`
-- **[f]** `fn map_mongo_error(e: &MongoError) -> DbError` _(undocumented)_ `(L83-L106)`
+- **[f]** `fn map_mongo_error(e: &MongoError) -> DbError` _(undocumented)_ `(L91-L114)`
   - deps: `Connection`→`database::connection` · `DbError`→`database::error`
-- **[f]** `fn is_connection_error(e: &DbError) -> bool` _(undocumented)_ `(L108-L110)`
+- **[f]** `fn is_connection_error(e: &DbError) -> bool` _(undocumented)_ `(L116-L118)`
   - deps: `Connection`→`database::connection` · `DbError`→`database::error`
-- **`impl MongoConnection`** `(L112-L144)`
-- **[f]** `pub async fn connect(params: &MongoParams) -> DbResult<Box<dyn Connection>>` _(undocumented)_ `(L113-L143)`
+- **`impl MongoConnection`** `(L120-L152)`
+- **[f]** `pub async fn connect(params: &MongoParams) -> DbResult<Box<dyn Connection>>` _(undocumented)_ `(L121-L151)`
   - deps: `MongoParams`→`config` · `Connection`→`database::connection` · `DbResult`→`database::error` · `DbError`→`database::error`
-- **`impl Connection for MongoConnection`** `(L146-L178)`
-- **[f]** `fn driver_name(&self) -> &'static str` _(undocumented)_ `(L147-L149)`
-- **[f]** `fn language(&self) -> QueryLanguage` _(undocumented)_ `(L151-L153)`
+- **`impl Connection for MongoConnection`** `(L154-L186)`
+- **[f]** `fn driver_name(&self) -> &'static str` _(undocumented)_ `(L155-L157)`
+- **[f]** `fn language(&self) -> QueryLanguage` _(undocumented)_ `(L159-L161)`
   - deps: `QueryLanguage`→`database::language`
-- **[f]** `fn is_alive(&self) -> bool` _(undocumented)_ `(L155-L157)`
-- **[f]** `fn capabilities(&self) -> DbCapabilities` _(undocumented)_ `(L159-L162)`
+- **[f]** `fn is_alive(&self) -> bool` _(undocumented)_ `(L163-L165)`
+- **[f]** `fn capabilities(&self) -> DbCapabilities` _(undocumented)_ `(L167-L170)`
   - deps: `DbCapabilities`→`database::connection`
-- **[f]** `fn executor(&self) -> Option<Box<dyn QueryExecutor>>` _(undocumented)_ `(L164-L170)`
+- **[f]** `fn executor(&self) -> Option<Box<dyn QueryExecutor>>` _(undocumented)_ `(L172-L178)`
   - deps: `QueryExecutor`→`database::connection` · `MongoExecutor`→`database::adapters::mongo`
-- **[f]** `fn browser(&self) -> Option<Box<dyn Browser>>` _(undocumented)_ `(L172-L177)`
+- **[f]** `fn browser(&self) -> Option<Box<dyn Browser>>` _(undocumented)_ `(L180-L185)`
   - deps: `MongoBrowser`→`database::adapters::mongo` · `Browser`→`database::connection`
-- **[S]** `pub struct MongoExecutor` _(undocumented)_ `(L184-L188)`
-- **`impl QueryExecutor for MongoExecutor`** `(L191-L216)`
-- **[f]** `async fn query(&mut self, input: &str) -> DbResult<ResultView>` — _Run one or more `;`-separated mongo-shell statements._ `(L192-L215)`
+- **[S]** `pub struct MongoExecutor` _(undocumented)_ `(L192-L196)`
+- **`impl QueryExecutor for MongoExecutor`** `(L199-L224)`
+- **[f]** `async fn query(&mut self, input: &str) -> DbResult<ResultView>` — _Run one or more `;`-separated mongo-shell statements._ `(L200-L223)`
   - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error` · `DbError`→`database::error`
-- **`impl MongoExecutor`** `(L218-L500)`
-- **[f]** `async fn run_one(&self, stmt: &str) -> DbResult<ResultView>` _(undocumented)_ `(L219-L252)`
+- **`impl MongoExecutor`** `(L226-L505)`
+- **[f]** `async fn run_one(&self, stmt: &str) -> DbResult<ResultView>` _(undocumented)_ `(L227-L260)`
   - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error` · `DbError`→`database::error`
-- **[f]** `async fn dispatch(&self, call: &ParsedCall) -> DbResult<ResultView>` _(undocumented)_ `(L254-L451)`
+- **[f]** `async fn dispatch(&self, call: &ParsedCall) -> DbResult<ResultView>` _(undocumented)_ `(L262-L456)`
   - deps: `ResultView`→`database::result_view` · `ParsedCall`→`database::adapters::mongo` · `DbResult`→`database::error` · `DbError`→`database::error` · `Value`→`database::value`
-- **[f]** `async fn server_info(&self) -> DbResult<ResultView>` _(undocumented)_ `(L453-L467)`
+- **[f]** `async fn server_info(&self) -> DbResult<ResultView>` _(undocumented)_ `(L458-L477)`
   - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error` · `Value`→`database::value`
-- **[f]** `async fn list_collections(&self) -> ResultView` _(undocumented)_ `(L469-L486)`
+- **[f]** `async fn list_collections(&self) -> ResultView` _(undocumented)_ `(L479-L491)`
   - deps: `ResultView`→`database::result_view` · `Value`→`database::value`
-- **[f]** `async fn list_databases(&self) -> ResultView` _(undocumented)_ `(L488-L499)`
+- **[f]** `async fn list_databases(&self) -> ResultView` _(undocumented)_ `(L493-L504)`
   - deps: `ResultView`→`database::result_view` · `Value`→`database::value`
-- **[f]** `fn query_timeout() -> DbError` _(undocumented)_ `(L502-L510)`
+- **[f]** `fn query_timeout() -> DbError` _(undocumented)_ `(L507-L515)`
   - deps: `DbError`→`database::error`
-- **[f]** `fn internal(msg: impl std::fmt::Display) -> DbError` _(undocumented)_ `(L512-L514)`
+- **[f]** `fn internal(msg: impl std::fmt::Display) -> DbError` _(undocumented)_ `(L517-L519)`
   - deps: `DbError`→`database::error`
-- **[S]** `pub struct MongoBrowser` _(undocumented)_ `(L520-L523)`
-- **`impl Browser for MongoBrowser`** `(L526-L657)`
-- **[f]** `async fn children(&mut self, path: &[String]) -> DbResult<Vec<Node>>` — _`[]` → databases, `[db]` → collections, anything deeper → error._ `(L527-L562)`
+- **[S]** `pub struct MongoBrowser` _(undocumented)_ `(L525-L528)`
+- **`impl Browser for MongoBrowser`** `(L531-L670)`
+- **[f]** `async fn children(&mut self, path: &[String]) -> DbResult<Vec<Node>>` — _`[]` → databases, `[db]` → collections, anything deeper → error._ `(L532-L572)`
   - deps: `Connection`→`database::connection` · `DbResult`→`database::error` · `NodeKind`→`database::node` · `DbError`→`database::error` · `Node`→`database::node`
-- **[f]** `async fn preview(&mut self, path: &[String], opts: &PreviewOptions) -> DbResult<QueryResult>` — _`[db, collection]` → preview grid; shallower paths are errors._ `(L564-L598)`
+- **[f]** `async fn preview(&mut self, path: &[String], opts: &PreviewOptions) -> DbResult<QueryResult>` — _`[db, collection]` → preview grid; shallower paths are errors._ `(L574-L608)`
   - deps: `PreviewOptions`→`database::browser` · `QueryResult`→`database::value` · `ParsedCall`→`database::adapters::mongo` · `DbResult`→`database::error` · `SortDir`→`database::browser`
-- **[f]** `async fn describe(&mut self, path: &[String]) -> DbResult<ResultView>` — _`[]` → server info, `[db]` → dbStats, `[db, coll]` → collStats + indexes._ `(L600-L649)`
+- **[f]** `async fn describe(&mut self, path: &[String]) -> DbResult<ResultView>` — _`[]` → server info, `[db]` → dbStats, `[db, coll]` → collStats + indexes._ `(L610-L662)`
   - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error`
-- **[f]** `fn sample_query(&self, path: &[String], limit: usize) -> DbResult<String>` _(undocumented)_ `(L651-L656)`
+- **[f]** `fn sample_query(&self, path: &[String], limit: usize) -> DbResult<String>` _(undocumented)_ `(L664-L669)`
   - deps: `DbResult`→`database::error`
-- **`impl MongoBrowser`** `(L659-L663)`
-- **[f]** `fn database(&self, name: &str) -> mongodb::Database` _(undocumented)_ `(L660-L662)`
-- **[f]** `fn split_statements(input: &str) -> Vec<String>` — _Split a script on top-level `;` (quote-aware), dropping empty statements._ `(L669-L747)`
-- **[f]** `fn split_top_commas(input: &str) -> Vec<String>` — _Split on top-level commas (quote- and bracket-aware). No depth tracking_ `(L704-L707)`
-- **[f]** `fn extract_parens(s: &str, open: usize) -> DbResult<(String, String)>` — _From the `(` at index `open`, return the inner text and the remainder_ `(L749-L1625)`
+- **`impl MongoBrowser`** `(L672-L676)`
+- **[f]** `fn database(&self, name: &str) -> mongodb::Database` _(undocumented)_ `(L673-L675)`
+- **[f]** `fn split_statements(input: &str) -> Vec<String>` — _Split a script on top-level `;` (quote-aware), dropping empty statements._ `(L682-L760)`
+- **[f]** `fn split_top_commas(input: &str) -> Vec<String>` — _Split on top-level commas (quote- and bracket-aware). No depth tracking_ `(L717-L720)`
+- **[f]** `fn extract_parens(s: &str, open: usize) -> DbResult<(String, String)>` — _From the `(` at index `open`, return the inner text and the remainder_ `(L762-L1653)`
   - deps: `MongoConnection`→`database::adapters::mongo` · `MongoParams`→`config` · `QueryResult`→`database::value` · `ResultView`→`database::result_view` · `ParsedCall`→`database::adapters::mongo` · `DbResult`→`database::error` · `DbError`→`database::error` · `Column`→`database::value` · `Parser`→`database::adapters::mongo` · `Value`→`database::value`
-- **[S]** `struct ParsedCall` — _A parsed `db.<coll>.<method>(args).chain(...)` call._ `(L796-L810)`
+- **[S]** `struct ParsedCall` — _A parsed `db.<coll>.<method>(args).chain(...)` call._ `(L809-L823)`
   - deps: `DbResult`→`database::error` · `DbError`→`database::error`
-- **[f]** `fn parse_chain(stmt: &str) -> DbResult<ParsedCall>` _(undocumented)_ `(L808-L810)`
+- **[f]** `fn parse_chain(stmt: &str) -> DbResult<ParsedCall>` _(undocumented)_ `(L821-L823)`
   - deps: `ParsedCall`→`database::adapters::mongo` · `DbResult`→`database::error` · `DbError`→`database::error`
-- **[f]** `fn bson_to_i64(v: &Bson) -> Option<i64>` _(undocumented)_ `(L910-L917)`
-- **[f]** `fn first_doc(args: &[String]) -> DbResult<Document>` _(undocumented)_ `(L919-L924)`
+- **[f]** `fn bson_to_i64(v: &Bson) -> Option<i64>` _(undocumented)_ `(L925-L932)`
+- **[f]** `fn first_doc(args: &[String]) -> DbResult<Document>` _(undocumented)_ `(L934-L939)`
   - deps: `DbResult`→`database::error`
-- **[f]** `fn second_doc(args: &[String]) -> DbResult<Document>` _(undocumented)_ `(L926-L931)`
+- **[f]** `fn second_doc(args: &[String]) -> DbResult<Document>` _(undocumented)_ `(L941-L946)`
   - deps: `DbResult`→`database::error`
-- **[f]** `fn write_pair(args: &[String]) -> DbResult<(Document, Document)>` — _`(query, update[, options])` for writes; options (upsert) are ignored._ `(L933-L941)`
+- **[f]** `fn write_pair(args: &[String]) -> DbResult<(Document, Document)>` — _`(query, update[, options])` for writes; options (upsert) are ignored._ `(L948-L956)`
   - deps: `DbResult`→`database::error`
-- **[f]** `fn arg_doc(s: &str) -> DbResult<Document>` _(undocumented)_ `(L943-L1625)`
+- **[f]** `fn arg_doc(s: &str) -> DbResult<Document>` _(undocumented)_ `(L958-L1653)`
   - deps: `MongoConnection`→`database::adapters::mongo` · `MongoParams`→`config` · `QueryResult`→`database::value` · `ResultView`→`database::result_view` · `ParsedCall`→`database::adapters::mongo` · `DbResult`→`database::error` · `DbError`→`database::error` · `Column`→`database::value` · `Parser`→`database::adapters::mongo` · `Value`→`database::value`
-- **[f]** `fn unquote_or_bare(s: &str) -> &str` _(undocumented)_ `(L960-L967)`
-- **[f]** `fn array_of_docs(s: &str) -> DbResult<Vec<Document>>` _(undocumented)_ `(L969-L981)`
+- **[f]** `fn unquote_or_bare(s: &str) -> &str` _(undocumented)_ `(L975-L984)`
+- **[f]** `fn array_of_docs(s: &str) -> DbResult<Vec<Document>>` _(undocumented)_ `(L986-L998)`
   - deps: `DbResult`→`database::error`
-- **[f]** `fn parse_one_doc(s: &str) -> DbResult<Document>` _(undocumented)_ `(L983-L989)`
+- **[f]** `fn parse_one_doc(s: &str) -> DbResult<Document>` _(undocumented)_ `(L1000-L1006)`
   - deps: `DbResult`→`database::error`
-- **[f]** `fn parse_scalar_i64(s: &str) -> DbResult<i64>` _(undocumented)_ `(L991-L994)`
+- **[f]** `fn parse_scalar_i64(s: &str) -> DbResult<i64>` _(undocumented)_ `(L1008-L1012)`
   - deps: `DbResult`→`database::error`
-- **[S]** `struct Parser` _(undocumented)_ `(L1004-L1007)`
-- **`impl Parser`** `(L1009-L1625)`
-- **[f]** `fn peek(&self) -> Option<char>` _(undocumented)_ `(L1010-L1012)`
-- **[f]** `fn skip_ws(&mut self)` _(undocumented)_ `(L1014-L1024)`
-- **[f]** `fn parse_value(&mut self) -> DbResult<Bson>` _(undocumented)_ `(L1026-L1067)`
+- **[S]** `struct Parser` _(undocumented)_ `(L1022-L1025)`
+- **`impl Parser`** `(L1027-L1653)`
+- **[f]** `fn peek(&self) -> Option<char>` _(undocumented)_ `(L1028-L1030)`
+- **[f]** `fn skip_ws(&mut self)` _(undocumented)_ `(L1032-L1042)`
+- **[f]** `fn parse_value(&mut self) -> DbResult<Bson>` _(undocumented)_ `(L1044-L1090)`
   - deps: `DbResult`→`database::error`
-- **[f]** `fn parse_document(&mut self) -> DbResult<Document>` _(undocumented)_ `(L1038-L1040)`
+- **[f]** `fn parse_document(&mut self) -> DbResult<Document>` _(undocumented)_ `(L1056-L1058)`
   - deps: `DbResult`→`database::error`
-- **[f]** `fn parse_array(&mut self) -> DbResult<Bson>` _(undocumented)_ `(L1069-L1085)`
+- **[f]** `fn parse_array(&mut self) -> DbResult<Bson>` _(undocumented)_ `(L1092-L1108)`
   - deps: `DbResult`→`database::error`
-- **[f]** `fn parse_key(&mut self) -> DbResult<String>` _(undocumented)_ `(L1087-L1625)`
+- **[f]** `fn parse_key(&mut self) -> DbResult<String>` _(undocumented)_ `(L1110-L1653)`
   - deps: `MongoConnection`→`database::adapters::mongo` · `MongoParams`→`config` · `QueryResult`→`database::value` · `ResultView`→`database::result_view` · `ParsedCall`→`database::adapters::mongo` · `DbResult`→`database::error` · `Column`→`database::value` · `Parser`→`database::adapters::mongo` · `Value`→`database::value`
-- **[f]** `fn parse_string(&mut self) -> DbResult<String>` _(undocumented)_ `(L1108-L1111)`
+- **[f]** `fn parse_string(&mut self) -> DbResult<String>` _(undocumented)_ `(L1131-L1132)`
   - deps: `DbResult`→`database::error`
-- **[f]** `fn parse_number(&mut self) -> DbResult<Bson>` _(undocumented)_ `(L1165-L1166)`
+- **[f]** `fn parse_number(&mut self) -> DbResult<Bson>` _(undocumented)_ `(L1190-L1191)`
   - deps: `DbResult`→`database::error`
-- **[f]** `fn parse_atom(&mut self) -> DbResult<Bson>` — _Unquoted atoms: true/false/null, shell helpers, or a bare string._ `(L1199-L1201)`
+- **[f]** `fn parse_atom(&mut self) -> DbResult<Bson>` — _Unquoted atoms: true/false/null, shell helpers, or a bare string._ `(L1226-L1228)`
   - deps: `DbResult`→`database::error`
-- **[f]** `fn parse_value(input: &str) -> DbResult<Bson>` — _Parse a lenient JSON-ish document into BSON._ `(L1277-L1282)`
+- **[f]** `fn parse_value(input: &str) -> DbResult<Bson>` — _Parse a lenient JSON-ish document into BSON._ `(L1306-L1311)`
   - deps: `DbResult`→`database::error` · `Parser`→`database::adapters::mongo`
-- **[f]** `fn type_name(b: &Bson) -> &'static str` _(undocumented)_ `(L1297-L1343)`
+- **[f]** `fn type_name(b: &Bson) -> &'static str` _(undocumented)_ `(L1327-L1373)`
   - deps: `QueryResult`→`database::value` · `Column`→`database::value` · `Value`→`database::value`
-- **[f]** `fn bson_to_value(b: &Bson) -> Value` _(undocumented)_ `(L1316-L1343)`
+- **[f]** `fn bson_to_value(b: &Bson) -> Value` _(undocumented)_ `(L1346-L1373)`
   - deps: `QueryResult`→`database::value` · `Column`→`database::value` · `Value`→`database::value`
-- **[f]** `fn doc_to_map(d: Document) -> Vec<(String, Value)>` _(undocumented)_ `(L1336-L1343)`
+- **[f]** `fn doc_to_map(d: Document) -> Vec<(String, Value)>` _(undocumented)_ `(L1366-L1373)`
   - deps: `QueryResult`→`database::value` · `Column`→`database::value` · `Value`→`database::value`
-- **[f]** `fn grid_from_docs(docs: &[Document], has_more: bool) -> QueryResult` — _Build a preview grid: columns = union of top-level keys, in first-seen_ `(L1340-L1343)`
+- **[f]** `fn grid_from_docs(docs: &[Document], has_more: bool) -> QueryResult` — _Build a preview grid: columns = union of top-level keys, in first-seen_ `(L1370-L1373)`
   - deps: `QueryResult`→`database::value` · `Column`→`database::value`
-- **[f]** `async fn fetch_find( client: &Client, db_name: &str, call: &ParsedCall, filter: Option<Document>, ) -> DbResult<(Vec<Document>, bo` _(undocumented)_ `(L1382-L1388)`
+- **[f]** `async fn fetch_find( client: &Client, db_name: &str, call: &ParsedCall, filter: Option<Document>, ) -> DbResult<(Vec<Document>, bo` _(undocumented)_ `(L1412-L1418)`
   - deps: `ParsedCall`→`database::adapters::mongo` · `DbResult`→`database::error`
-- **[f]** `async fn find_view( client: &Client, db_name: &str, _coll: &str, call: &ParsedCall, ) -> DbResult<ResultView>` _(undocumented)_ `(L1420-L1426)`
+- **[f]** `async fn find_view( client: &Client, db_name: &str, _coll: &str, call: &ParsedCall, ) -> DbResult<ResultView>` _(undocumented)_ `(L1450-L1456)`
   - deps: `ResultView`→`database::result_view` · `ParsedCall`→`database::adapters::mongo` · `DbResult`→`database::error`
-- **[f]** `async fn find_result( client: &Client, db_name: &str, call: &ParsedCall, filter: Option<Document>, ) -> DbResult<QueryResult>` _(undocumented)_ `(L1461-L1467)`
+- **[f]** `async fn find_result( client: &Client, db_name: &str, call: &ParsedCall, filter: Option<Document>, ) -> DbResult<QueryResult>` _(undocumented)_ `(L1491-L1497)`
   - deps: `QueryResult`→`database::value` · `ParsedCall`→`database::adapters::mongo` · `DbResult`→`database::error`
-- **[#]** `mod tests` _(undocumented)_ `(L1472-L1477)`
+- **[#]** `mod tests` _(undocumented)_ `(L1502-L1507)`
   - deps: `Parser`→`database::adapters::mongo`
-- **[f]** `fn splits_on_semicolons()` _(undocumented)_ `(L1476-L1477)`
-- **[f]** `fn parses_simple_read()` _(undocumented)_ `(L1484-L1485)`
-- **[f]** `fn parses_filter_and_chain()` _(undocumented)_ `(L1493-L1494)`
-- **[f]** `fn parses_insert_with_typed_args()` _(undocumented)_ `(L1509-L1511)`
-- **[f]** `fn parses_aggregate_pipeline()` _(undocumented)_ `(L1524-L1525)`
-- **[f]** `fn parses_options_document()` _(undocumented)_ `(L1539-L1540)`
-- **[f]** `fn rejects_write_methods_and_junk()` _(undocumented)_ `(L1547-L1550)`
-- **[#]** `mod smoke_tests` _(undocumented)_ `(L1557-L1558)`
-- **[f]** `fn params() -> MongoParams` _(undocumented)_ `(L1562-L1576)`
+- **[f]** `fn splits_on_semicolons()` _(undocumented)_ `(L1506-L1507)`
+- **[f]** `fn parses_simple_read()` _(undocumented)_ `(L1514-L1515)`
+- **[f]** `fn parses_filter_and_chain()` _(undocumented)_ `(L1523-L1524)`
+- **[f]** `fn parses_insert_with_typed_args()` _(undocumented)_ `(L1540-L1542)`
+- **[f]** `fn parses_aggregate_pipeline()` _(undocumented)_ `(L1555-L1556)`
+- **[f]** `fn parses_options_document()` _(undocumented)_ `(L1571-L1572)`
+- **[f]** `fn rejects_write_methods_and_junk()` _(undocumented)_ `(L1579-L1582)`
+- **[#]** `mod smoke_tests` _(undocumented)_ `(L1589-L1590)`
+- **[f]** `fn params() -> MongoParams` _(undocumented)_ `(L1594-L1608)`
   - deps: `MongoConnection`→`database::adapters::mongo` · `MongoParams`→`config`
-- **[f]** `async fn connect_browse_query_write_roundtrip()` _(undocumented)_ `(L1575-L1576)`
+- **[f]** `async fn connect_browse_query_write_roundtrip()` _(undocumented)_ `(L1607-L1608)`
   - deps: `MongoConnection`→`database::adapters::mongo`
+
+## `crate::database::adapters::mysql`
+
+### `src/database/adapters/mysql/mod.rs`
+> MySQL / MariaDB adapter on `mysql_async` (text protocol, pooled). 
+
+- **[#]** `mod browser` _(undocumented)_ `(L32-L32)`
+- **[#]** `mod executor` _(undocumented)_ `(L33-L33)`
+- **[C]** `const CONNECT_TIMEOUT` _(undocumented)_ `(L35-L35)`
+- **[C]** `const MAX_QUERY_ROWS` — _Upper bound of rows streamed into memory for arbitrary SQL queries._ `(L36-L37)`
+- **[S]** `pub struct MySqlConnection` _(undocumented)_ `(L39-L45)`
+- **[f]** `pub fn map_mysql_error(e: mysql_async::Error) -> DbError` _(undocumented)_ `(L47-L72)`
+  - deps: `Connection`→`database::connection` · `DbError`→`database::error`
+- **`impl MySqlConnection`** `(L74-L127)`
+- **[f]** `pub async fn connect(params: &MySqlParams) -> DbResult<Box<dyn Connection>>` _(undocumented)_ `(L75-L126)`
+  - deps: `MySqlParams`→`config` · `Connection`→`database::connection` · `DbResult`→`database::error` · `DbError`→`database::error`
+- **`impl Connection for MySqlConnection`** `(L129-L169)`
+- **[f]** `fn driver_name(&self) -> &'static str` _(undocumented)_ `(L130-L132)`
+- **[f]** `fn language(&self) -> QueryLanguage` _(undocumented)_ `(L134-L136)`
+  - deps: `QueryLanguage`→`database::language`
+- **[f]** `fn capabilities(&self) -> DbCapabilities` _(undocumented)_ `(L138-L150)`
+  - deps: `DbCapabilities`→`database::connection`
+- **[f]** `fn is_alive(&self) -> bool` _(undocumented)_ `(L152-L154)`
+- **[f]** `fn executor(&self) -> Option<Box<dyn QueryExecutor>>` _(undocumented)_ `(L156-L161)`
+  - deps: `QueryExecutor`→`database::connection` · `MySqlExecutor`→`database::adapters::mysql::executor`
+- **[f]** `fn browser(&self) -> Option<Box<dyn Browser>>` _(undocumented)_ `(L163-L168)`
+  - deps: `MySqlBrowser`→`database::adapters::mysql::browser` · `Browser`→`database::connection`
+- **[f]** `fn decode_mysql_value(value: &MySqlValue, col_type: &str, binary: bool) -> Value` — _Decode one wire value using the column type name for BLOB heuristics._ `(L171-L223)`
+  - deps: `Value`→`database::value`
+- **[f]** `fn parse_typed_text(s: &str, col_type: &str) -> Value` — _Type a raw text-protocol string according to the column type name_ `(L225-L257)`
+  - deps: `Value`→`database::value`
+- **[f]** `fn escape_mysql_str(s: &str) -> String` — _Escape a string for interpolation into a MySQL single-quoted literal_ `(L259-L277)`
+- **[f]** `pub(super) fn sql_str(s: &str) -> String` — _Single-quoted, escaped SQL string literal._ `(L279-L282)`
+- **[f]** `fn type_label(ty: mysql_common::constants::ColumnType) -> String` — _Turn `MYSQL_TYPE_VARCHAR`-style debug names into friendlier SQL type labels._ `(L284-L289)`
+- **[f]** `pub(super) fn bind_params(sql: &str, params: &[&str]) -> String` — _Replace `?` placeholders (left to right, outside quoted sections) with_ `(L291-L649)`
+  - deps: `MySqlConnection`→`database::adapters::mysql` · `MySqlParams`→`config` · `ResultView`→`database::result_view` · `DbResult`→`database::error` · `Column`→`database::value` · `Value`→`database::value`
+- **[f]** `async fn run_read_limited( conn: &mut mysql_async::Conn, sql: &str, params: &[&str], max_rows: usize, ) -> DbResult<(Vec<Column>, ` — _Shared helper: run a read query and collect up to `max_rows` rows._ `(L348-L356)`
+  - deps: `DbResult`→`database::error` · `Column`→`database::value` · `Value`→`database::value`
+- **[f]** `async fn run_read( conn: &mut mysql_async::Conn, sql: &str, params: &[&str], ) -> DbResult<(Vec<Column>, Vec<Vec<Value>>, bool)>` — _`run_read_limited` capped at the global read limit._ `(L391-L403)`
+  - deps: `DbResult`→`database::error` · `Column`→`database::value` · `Value`→`database::value`
+- **[f]** `fn decode_row(row: &Row, types: &[String], binary_flags: &[bool]) -> Vec<Value>` _(undocumented)_ `(L400-L403)`
+  - deps: `Value`→`database::value`
+- **[f]** `fn is_binary_wire(col_type: &str, charset: u16) -> bool` — _A wire column is genuine binary data only when its type is blob/binary_ `(L411-L416)`
+- **[C]** `const BINARY_CHARSET_ID` _(undocumented)_ `(L416-L416)`
+- **[f]** `fn first_word(sql: &str) -> Option<String>` — _First significant word of the statement (uppercased), skipping leading_ `(L420-L423)`
+- **[f]** `pub(super) fn first_keyword(sql: &str) -> Option<&'static str>` — _Classify a statement's leading keyword for summary messages._ `(L444-L479)`
+- **[f]** `fn is_read_sql(sql: &str) -> bool` — _True when the statement produces a result set (grid) instead of an_ `(L465-L479)`
+- **[#]** `mod tests` _(undocumented)_ `(L478-L479)`
+- **[f]** `fn read_detection()` _(undocumented)_ `(L482-L483)`
+- **[f]** `fn decodes_common_wire_values()` _(undocumented)_ `(L494-L498)`
+  - deps: `Value`→`database::value`
+- **[f]** `fn escapes_and_binds_params()` _(undocumented)_ `(L578-L586)`
+- **[#]** `mod smoke_tests` _(undocumented)_ `(L590-L649)`
+  - deps: `MySqlConnection`→`database::adapters::mysql` · `MySqlParams`→`config` · `ResultView`→`database::result_view` · `Value`→`database::value`
+- **[f]** `fn params() -> MySqlParams` _(undocumented)_ `(L595-L606)`
+  - deps: `MySqlParams`→`config`
+- **[f]** `async fn create_write_read_roundtrip()` _(undocumented)_ `(L613-L648)`
+  - deps: `MySqlConnection`→`database::adapters::mysql` · `ResultView`→`database::result_view` · `Value`→`database::value`
 
 ## `crate::database::adapters::postgres`
 
@@ -1287,7 +1351,7 @@ _Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies
   - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error` · `DbError`→`database::error` · `Value`→`database::value`
 - **[f]** `fn sample_query(&self, path: &[String], _limit: usize) -> DbResult<String>` _(undocumented)_ `(L780-L800)`
   - deps: `DbResult`→`database::error` · `DbError`→`database::error`
-- **[#]** `mod tests` _(undocumented)_ `(L804-L978)`
+- **[#]** `mod tests` _(undocumented)_ `(L804-L982)`
   - deps: `RedisConnection`→`database::adapters::redis` · `PreviewOptions`→`database::browser` · `RedisParams`→`config` · `ResultView`→`database::result_view` · `Value`→`database::value`
 - **[f]** `fn tokenize_simple()` _(undocumented)_ `(L808-L811)`
 - **[f]** `fn tokenize_quoted()` _(undocumented)_ `(L814-L817)`
@@ -1307,47 +1371,86 @@ _Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies
   - deps: `Value`→`database::value`
 - **[f]** `fn parse_scan_reply_accepts_simple_string_cursor()` _(undocumented)_ `(L925-L933)`
   - deps: `Value`→`database::value`
-- **[f]** `async fn e2e_browser_typed_keys()` — _End-to-end run against a live server (dev box keeps redis:7 up on_ `(L935-L977)`
+- **[f]** `async fn e2e_browser_typed_keys()` — _End-to-end run against a live server. Defaults to redis:7 on_ `(L935-L981)`
   - deps: `RedisConnection`→`database::adapters::redis` · `PreviewOptions`→`database::browser` · `RedisParams`→`config`
+
+## `crate::database::adapters::sqlite`
+
+### `src/database/adapters/sqlite/mod.rs`
+> SQLite adapter on `tokio-rusqlite` (bundled SQLite, background thread). 
+
+- **[#]** `mod browser` _(undocumented)_ `(L29-L29)`
+- **[#]** `mod executor` _(undocumented)_ `(L30-L30)`
+- **[C]** `const CONNECT_TIMEOUT` _(undocumented)_ `(L32-L32)`
+- **[C]** `const MAX_QUERY_ROWS` — _Upper bound of rows streamed into memory for arbitrary SQL queries._ `(L33-L34)`
+- **[S]** `pub struct SqliteConnection` _(undocumented)_ `(L36-L40)`
+  - deps: `Connection`→`database::connection`
+- **[f]** `pub fn map_rusqlite_error(e: rusqlite::Error) -> DbError` _(undocumented)_ `(L42-L56)`
+  - deps: `Connection`→`database::connection` · `DbError`→`database::error`
+- **[f]** `pub fn map_tokio_error<E: Into<DbError>>(e: tokio_rusqlite::Error<E>) -> DbError` — _Map a `tokio_rusqlite::Error` wrapper to a `DbError`. The inner error_ `(L58-L71)`
+  - deps: `Connection`→`database::connection` · `DbError`→`database::error`
+- **`impl SqliteConnection`** `(L73-L108)`
+- **[f]** `pub async fn connect(params: &SqliteParams) -> DbResult<Box<dyn Connection>>` _(undocumented)_ `(L74-L107)`
+  - deps: `SqliteParams`→`config` · `Connection`→`database::connection` · `DbResult`→`database::error` · `DbError`→`database::error`
+- **`impl Connection for SqliteConnection`** `(L110-L151)`
+- **[f]** `fn driver_name(&self) -> &'static str` _(undocumented)_ `(L111-L113)`
+- **[f]** `fn language(&self) -> QueryLanguage` _(undocumented)_ `(L115-L117)`
+  - deps: `QueryLanguage`→`database::language`
+- **[f]** `fn capabilities(&self) -> DbCapabilities` _(undocumented)_ `(L119-L131)`
+  - deps: `DbCapabilities`→`database::connection`
+- **[f]** `fn is_alive(&self) -> bool` _(undocumented)_ `(L133-L135)`
+- **[f]** `fn executor(&self) -> Option<Box<dyn QueryExecutor>>` _(undocumented)_ `(L137-L142)`
+  - deps: `SqliteExecutor`→`database::adapters::sqlite::executor` · `QueryExecutor`→`database::connection`
+- **[f]** `fn browser(&self) -> Option<Box<dyn Browser>>` _(undocumented)_ `(L144-L150)`
+  - deps: `SqliteBrowser`→`database::adapters::sqlite::browser` · `Browser`→`database::connection`
+- **[f]** `pub(super) fn quote_ident(name: &str) -> String` — _Quote an identifier for SQLite (double quotes, doubled to escape)._ `(L153-L156)`
+- **[f]** `pub(super) fn decode_value(value: rusqlite::types::Value) -> Value` — _Decode one wire value._ `(L158-L168)`
+  - deps: `Value`→`database::value`
+- **[f]** `pub(super) fn is_read_sql(sql: &str) -> bool` — _True when the statement produces a result set (grid) instead of an_ `(L170-L183)`
+- **[f]** `pub(super) fn first_keyword(sql: &str) -> Option<&'static str>` — _Classify a statement's leading keyword for summary messages._ `(L185-L207)`
+- **[#]** `mod smoke_tests` _(undocumented)_ `(L210-L257)`
+  - deps: `SqliteConnection`→`database::adapters::sqlite` · `SqliteParams`→`config` · `ResultView`→`database::result_view` · `Value`→`database::value`
+- **[f]** `async fn create_write_read_roundtrip()` _(undocumented)_ `(L217-L256)`
+  - deps: `SqliteConnection`→`database::adapters::sqlite` · `SqliteParams`→`config` · `ResultView`→`database::result_view` · `Value`→`database::value`
 
 ## `crate::ui::screens::connections`
 
 ### `src/ui/screens/connections.rs`
 - **[C]** `const DBX_ART` — _ANSI-shadow ASCII art of "DBX", rendered on the connections dashboard._ `(L11-L19)`
-- **[f]** `pub fn render(frame: &mut Frame, state: &State)` _(undocumented)_ `(L24-L214)`
+- **[f]** `pub fn render(frame: &mut Frame, state: &State)` _(undocumented)_ `(L24-L211)`
   - deps: `Connection`→`database::connection` · `Project`→`config` · `TreeRow`→`state::connections` · `State`→`state`
 
 ## `crate::ui::screens::dialogs`
 
 ### `src/ui/screens/dialogs.rs`
-- **[f]** `pub fn render(frame: &mut Frame, state: &State)` _(undocumented)_ `(L15-L87)`
+- **[f]** `pub fn render(frame: &mut Frame, state: &State)` _(undocumented)_ `(L15-L90)`
   - deps: `Project`→`config` · `Dialog`→`state` · `State`→`state`
-- **[f]** `fn render_connection_form(frame: &mut Frame, area: Rect, form: &ConnectionFormState)` _(undocumented)_ `(L89-L179)`
+- **[f]** `fn render_connection_form(frame: &mut Frame, area: Rect, form: &ConnectionFormState)` _(undocumented)_ `(L92-L182)`
   - deps: `ConnectionFormState`→`state::connections` · `Connection`→`database::connection`
-- **[f]** `fn render_url_import(frame: &mut Frame, area: Rect, url: &str, error: Option<&str>)` _(undocumented)_ `(L181-L208)`
-- **[f]** `fn render_palette(frame: &mut Frame, area: Rect, pal: &PaletteState)` _(undocumented)_ `(L210-L303)`
+- **[f]** `fn render_url_import(frame: &mut Frame, area: Rect, url: &str, error: Option<&str>)` _(undocumented)_ `(L184-L211)`
+- **[f]** `fn render_palette(frame: &mut Frame, area: Rect, pal: &PaletteState)` _(undocumented)_ `(L213-L306)`
   - deps: `PaletteState`→`state::palette`
-- **[f]** `fn render_delete_confirm(frame: &mut Frame, area: Rect, name: &str)` _(undocumented)_ `(L305-L333)`
+- **[f]** `fn render_delete_confirm(frame: &mut Frame, area: Rect, name: &str)` _(undocumented)_ `(L308-L336)`
   - deps: `Connection`→`database::connection`
-- **[f]** `fn render_project_form(frame: &mut Frame, area: Rect, name: &str, error: Option<&str>, title: &str)` _(undocumented)_ `(L335-L362)`
+- **[f]** `fn render_project_form( frame: &mut Frame, area: Rect, name: &str, error: Option<&str>, title: &str, )` _(undocumented)_ `(L338-L371)`
   - deps: `Project`→`config`
-- **[f]** `fn render_delete_project_confirm(frame: &mut Frame, area: Rect, name: &str, conn_count: usize)` _(undocumented)_ `(L364-L404)`
+- **[f]** `fn render_delete_project_confirm(frame: &mut Frame, area: Rect, name: &str, conn_count: usize)` _(undocumented)_ `(L373-L413)`
   - deps: `Project`→`config`
-- **[f]** `fn render_edit_cell( frame: &mut Frame, area: Rect, schema: &str, table: &str, column: &str, pg_type: &str, value: &str, is_null: ` _(undocumented)_ `(L407-L451)`
-- **[f]** `fn render_delete_row_confirm(frame: &mut Frame, area: Rect, sql: &str)` _(undocumented)_ `(L453-L478)`
-- **[f]** `fn render_mode_switch_confirm(frame: &mut Frame, area: Rect, target: crate::mode::DbMode)` _(undocumented)_ `(L480-L508)`
+- **[f]** `fn render_edit_cell( frame: &mut Frame, area: Rect, schema: &str, table: &str, column: &str, pg_type: &str, value: &str, is_null: ` _(undocumented)_ `(L416-L460)`
+- **[f]** `fn render_delete_row_confirm(frame: &mut Frame, area: Rect, sql: &str)` _(undocumented)_ `(L462-L487)`
+- **[f]** `fn render_mode_switch_confirm(frame: &mut Frame, area: Rect, target: crate::mode::DbMode)` _(undocumented)_ `(L489-L517)`
   - deps: `DbMode`→`mode`
-- **[f]** `fn render_destructive_confirm(frame: &mut Frame, area: Rect, sql: &str, reason: &str)` _(undocumented)_ `(L510-L539)`
-- **[f]** `fn render_inspect(frame: &mut Frame, area: Rect, title: &str, content: &str, scroll: u16)` _(undocumented)_ `(L541-L564)`
-- **[f]** `fn render_export_prompt(frame: &mut Frame, area: Rect, path: &str, error: Option<&str>)` _(undocumented)_ `(L566-L593)`
-- **[f]** `fn render_save_query_prompt(frame: &mut Frame, area: Rect, name: &str, error: Option<&str>)` _(undocumented)_ `(L595-L622)`
-- **[f]** `fn render_filter_prompt(frame: &mut Frame, area: Rect, value: &str)` _(undocumented)_ `(L624-L649)`
-- **[f]** `fn render_help(frame: &mut Frame, area: Rect, state: &State)` _(undocumented)_ `(L651-L666)`
+- **[f]** `fn render_destructive_confirm(frame: &mut Frame, area: Rect, sql: &str, reason: &str)` _(undocumented)_ `(L519-L548)`
+- **[f]** `fn render_inspect(frame: &mut Frame, area: Rect, title: &str, content: &str, scroll: u16)` _(undocumented)_ `(L550-L573)`
+- **[f]** `fn render_export_prompt(frame: &mut Frame, area: Rect, path: &str, error: Option<&str>)` _(undocumented)_ `(L575-L602)`
+- **[f]** `fn render_save_query_prompt(frame: &mut Frame, area: Rect, name: &str, error: Option<&str>)` _(undocumented)_ `(L604-L631)`
+- **[f]** `fn render_filter_prompt(frame: &mut Frame, area: Rect, value: &str)` _(undocumented)_ `(L633-L658)`
+- **[f]** `fn render_help(frame: &mut Frame, area: Rect, state: &State)` _(undocumented)_ `(L660-L675)`
   - deps: `State`→`state`
-- **[f]** `fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>>` _(undocumented)_ `(L668-L748)`
+- **[f]** `fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>>` _(undocumented)_ `(L677-L760)`
   - deps: `Focus`→`state`
-- **[f]** `fn section(title: &str) -> Line<'static>` _(undocumented)_ `(L750-L755)`
-- **[f]** `fn kv(key: &str, desc: &str) -> Line<'static>` _(undocumented)_ `(L757-L762)`
+- **[f]** `fn section(title: &str) -> Line<'static>` _(undocumented)_ `(L762-L767)`
+- **[f]** `fn kv(key: &str, desc: &str) -> Line<'static>` _(undocumented)_ `(L769-L774)`
 
 ## `crate::ui::screens::workspace`
 
@@ -1425,6 +1528,47 @@ _Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies
 ### `src/ui/views/tabs.rs`
 - **[f]** `pub fn render(frame: &mut Frame, area: Rect, state: &State)` _(undocumented)_ `(L13-L70)`
   - deps: `QueryStatus`→`state::execution` · `TabKind`→`state::tab` · `State`→`state`
+
+## `crate::database::adapters::mysql::browser`
+
+### `src/database/adapters/mysql/browser.rs`
+> Object browser for MySQL/MariaDB: flat tree over the connected database. 
+
+- **[S]** `pub struct MySqlBrowser` _(undocumented)_ `(L20-L23)`
+- **[f]** `fn quote_ident(name: &str) -> String` — _Backtick-quote an identifier for the text protocol._ `(L25-L28)`
+- **`impl Browser for MySqlBrowser`** `(L31-L217)`
+- **[f]** `async fn children(&mut self, path: &[String]) -> DbResult<Vec<Node>>` _(undocumented)_ `(L32-L42)`
+  - deps: `DbResult`→`database::error` · `Node`→`database::node`
+- **[f]** `async fn preview(&mut self, path: &[String], opts: &PreviewOptions) -> DbResult<QueryResult>` _(undocumented)_ `(L44-L78)`
+  - deps: `PreviewOptions`→`database::browser` · `QueryResult`→`database::value` · `DbResult`→`database::error` · `DbError`→`database::error`
+- **[f]** `async fn describe(&mut self, path: &[String]) -> DbResult<ResultView>` _(undocumented)_ `(L80-L206)`
+  - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error` · `Value`→`database::value`
+- **[f]** `fn sample_query(&self, path: &[String], limit: usize) -> DbResult<String>` _(undocumented)_ `(L208-L216)`
+  - deps: `DbResult`→`database::error` · `DbError`→`database::error`
+- **`impl MySqlBrowser`** `(L219-L333)`
+- **[f]** `async fn list_tables(&mut self) -> DbResult<Vec<Node>>` _(undocumented)_ `(L220-L249)`
+  - deps: `DbResult`→`database::error` · `Value`→`database::value` · `Node`→`database::node`
+- **[f]** `async fn list_columns(&mut self, table: &str) -> DbResult<Vec<Node>>` _(undocumented)_ `(L251-L284)`
+  - deps: `DbResult`→`database::error` · `NodeKind`→`database::node` · `Column`→`database::value` · `Value`→`database::value` · `Node`→`database::node`
+- **[f]** `async fn fetch_primary_keys(&mut self, table: &str) -> DbResult<Vec<String>>` _(undocumented)_ `(L286-L304)`
+  - deps: `DbResult`→`database::error` · `Value`→`database::value`
+- **[f]** `async fn fetch_foreign_keys(&mut self, table: &str) -> DbResult<Vec<ForeignKeyRef>>` _(undocumented)_ `(L306-L332)`
+  - deps: `ForeignKeyRef`→`database::value` · `DbResult`→`database::error` · `Value`→`database::value`
+
+## `crate::database::adapters::mysql::executor`
+
+### `src/database/adapters/mysql/executor.rs`
+> SQL executor for the MySQL/MariaDB adapter. 
+
+- **[S]** `pub struct MySqlExecutor` _(undocumented)_ `(L23-L26)`
+- **`impl QueryExecutor for MySqlExecutor`** `(L29-L80)`
+- **[f]** `async fn query(&mut self, input: &str) -> DbResult<ResultView>` _(undocumented)_ `(L30-L79)`
+  - deps: `Connection`→`database::connection` · `ResultView`→`database::result_view` · `DbResult`→`database::error` · `DbError`→`database::error`
+- **`impl MySqlExecutor`** `(L82-L125)`
+- **[f]** `async fn exec_single(&self, sql: &str) -> DbResult<ResultView>` _(undocumented)_ `(L83-L124)`
+  - deps: `QueryResult`→`database::value` · `ResultView`→`database::result_view` · `DbResult`→`database::error`
+- **[#]** `mod tests` _(undocumented)_ `(L128-L139)`
+- **[f]** `fn replace_classifies_as_write()` _(undocumented)_ `(L132-L138)`
 
 ## `crate::database::adapters::postgres::browser`
 
@@ -1537,23 +1681,75 @@ _Stats: 63 modules · 790 items · 131/790 (16%) documented · 1148 dependencies
 - **[f]** `fn raw_array_multidim_reports_unsupported()` _(undocumented)_ `(L382-L392)`
   - deps: `Value`→`database::value`
 
+## `crate::database::adapters::sqlite::browser`
+
+### `src/database/adapters/sqlite/browser.rs`
+> Object browser for SQLite: flat tree over the file's default schema. 
+
+- **[S]** `pub struct SqliteBrowser` _(undocumented)_ `(L28-L32)`
+  - deps: `Connection`→`database::connection`
+- **`impl SqliteBrowser`** `(L34-L44)`
+- **[f]** `fn ensure_alive(&self) -> DbResult<()>` _(undocumented)_ `(L35-L43)`
+  - deps: `Connection`→`database::connection` · `DbResult`→`database::error` · `DbError`→`database::error`
+- **[f]** `async fn run_query(conn: &Connection, sql: &str, max_rows: usize) -> DbResult<Vec<Vec<Value>>>` — _Run a query on the background thread, collecting up to `max_rows` rows._ `(L46-L73)`
+  - deps: `Connection`→`database::connection` · `DbResult`→`database::error` · `DbError`→`database::error` · `Value`→`database::value`
+- **`impl Browser for SqliteBrowser`** `(L76-L247)`
+- **[f]** `async fn children(&mut self, path: &[String]) -> DbResult<Vec<Node>>` _(undocumented)_ `(L77-L87)`
+  - deps: `DbResult`→`database::error` · `Node`→`database::node`
+- **[f]** `async fn preview(&mut self, path: &[String], opts: &PreviewOptions) -> DbResult<QueryResult>` _(undocumented)_ `(L89-L129)`
+  - deps: `PreviewOptions`→`database::browser` · `QueryResult`→`database::value` · `DbResult`→`database::error` · `DbError`→`database::error`
+- **[f]** `async fn describe(&mut self, path: &[String]) -> DbResult<ResultView>` _(undocumented)_ `(L131-L235)`
+  - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error` · `DbError`→`database::error` · `Value`→`database::value`
+- **[f]** `fn sample_query(&self, path: &[String], limit: usize) -> DbResult<String>` _(undocumented)_ `(L237-L246)`
+  - deps: `DbResult`→`database::error` · `DbError`→`database::error`
+- **`impl SqliteBrowser`** `(L249-L379)`
+- **[f]** `async fn list_tables(&mut self) -> DbResult<Vec<Node>>` _(undocumented)_ `(L250-L276)`
+  - deps: `DbResult`→`database::error` · `NodeKind`→`database::node` · `Value`→`database::value` · `Node`→`database::node`
+- **[f]** `async fn list_columns(&mut self, table: &str) -> DbResult<Vec<Node>>` _(undocumented)_ `(L278-L315)`
+  - deps: `DbResult`→`database::error` · `NodeKind`→`database::node` · `Column`→`database::value` · `Value`→`database::value` · `Node`→`database::node`
+- **[f]** `async fn table_columns_meta(&mut self, table: &str) -> DbResult<Vec<Column>>` — _Column metadata for the grid, derived from `PRAGMA table_info`._ `(L317-L336)`
+  - deps: `DbResult`→`database::error` · `Column`→`database::value` · `Value`→`database::value`
+- **[f]** `async fn fetch_primary_keys(&mut self, table: &str) -> DbResult<Vec<String>>` _(undocumented)_ `(L338-L356)`
+  - deps: `DbResult`→`database::error` · `Value`→`database::value`
+- **[f]** `async fn fetch_foreign_keys(&mut self, table: &str) -> DbResult<Vec<ForeignKeyRef>>` _(undocumented)_ `(L358-L378)`
+  - deps: `ForeignKeyRef`→`database::value` · `DbResult`→`database::error` · `Value`→`database::value`
+- **[f]** `fn sql_str(s: &str) -> String` — _Single-quoted string literal for PRAGMA arguments (SQLite uses '' to_ `(L381-L385)`
+
+## `crate::database::adapters::sqlite::executor`
+
+### `src/database/adapters/sqlite/executor.rs`
+> SQL executor for the SQLite adapter. 
+
+- **[S]** `pub struct SqliteExecutor` _(undocumented)_ `(L24-L27)`
+  - deps: `Connection`→`database::connection`
+- **`impl QueryExecutor for SqliteExecutor`** `(L30-L81)`
+- **[f]** `async fn query(&mut self, input: &str) -> DbResult<ResultView>` _(undocumented)_ `(L31-L80)`
+  - deps: `Connection`→`database::connection` · `ResultView`→`database::result_view` · `DbResult`→`database::error` · `DbError`→`database::error`
+- **`impl SqliteExecutor`** `(L83-L169)`
+- **[f]** `async fn exec_single(&self, sql: &str) -> DbResult<ResultView>` _(undocumented)_ `(L84-L90)`
+  - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error`
+- **[f]** `async fn exec_read(&self, sql: &str) -> DbResult<ResultView>` _(undocumented)_ `(L92-L141)`
+  - deps: `QueryResult`→`database::value` · `ResultView`→`database::result_view` · `DbResult`→`database::error` · `DbError`→`database::error` · `Column`→`database::value` · `Value`→`database::value`
+- **[f]** `async fn exec_write(&self, sql: &str) -> DbResult<ResultView>` _(undocumented)_ `(L143-L168)`
+  - deps: `ResultView`→`database::result_view` · `DbResult`→`database::error` · `DbError`→`database::error`
+
 ## Dependency highlights
 
 _Project types most often referenced by other items:_
 
-- `DbResult` ×86 — defined in `crate::database::error`
-- `Value` ×62 — defined in `crate::database::value`
+- `DbResult` ×127 — defined in `crate::database::error`
+- `Value` ×92 — defined in `crate::database::value`
+- `ResultView` ×76 — defined in `crate::database::result_view`
+- `DbError` ×63 — defined in `crate::database::error`
 - `Action` ×59 — defined in `crate::action`
-- `ResultView` ×57 — defined in `crate::database::result_view`
 - `State` ×54 — defined in `crate::state`
-- `DbError` ×39 — defined in `crate::database::error`
-- `DbCapabilities` ×36 — defined in `crate::database::connection`
-- `QueryLanguage` ×36 — defined in `crate::database::language`
-- `QueryResult` ×36 — defined in `crate::database::value`
-- `Column` ×36 — defined in `crate::database::value`
+- `Column` ×46 — defined in `crate::database::value`
+- `QueryResult` ×44 — defined in `crate::database::value`
+- `Connection` ×44 — defined in `crate::database::connection`
+- `DbCapabilities` ×40 — defined in `crate::database::connection`
+- `QueryLanguage` ×40 — defined in `crate::database::language`
+- `Node` ×36 — defined in `crate::database::node`
 - `Effect` ×35 — defined in `crate::effect`
 - `Focus` ×29 — defined in `crate::state`
-- `Node` ×26 — defined in `crate::database::node`
-- `Connection` ×25 — defined in `crate::database::connection`
 - `DbMode` ×25 — defined in `crate::mode`
 

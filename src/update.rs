@@ -409,9 +409,7 @@ pub(super) fn execute_palette_target(state: &mut State, target: PaletteTarget) -
             vec![]
         }
         PaletteTarget::SwitchTab { index } => update(state, Action::SwitchTab(index)),
-        PaletteTarget::Connect { name } => {
-            update(state, Action::ConnectByName { name })
-        }
+        PaletteTarget::Connect { name } => update(state, Action::ConnectByName { name }),
         PaletteTarget::OpenSavedQuery { name, sql } => {
             if let Some(ws) = &mut state.workspace {
                 let conn = ws.connection_name.clone();

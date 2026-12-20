@@ -35,5 +35,13 @@ pub fn connect(cfg: &DatabaseConfig) -> BoxFuture<'_, DbResult<Box<dyn Connectio
             let params = params.clone();
             Box::pin(async move { adapters::mongo::MongoConnection::connect(&params).await })
         }
+        DatabaseConfig::Mysql(params) => {
+            let params = params.clone();
+            Box::pin(async move { adapters::mysql::MySqlConnection::connect(&params).await })
+        }
+        DatabaseConfig::Sqlite(params) => {
+            let params = params.clone();
+            Box::pin(async move { adapters::sqlite::SqliteConnection::connect(&params).await })
+        }
     }
 }

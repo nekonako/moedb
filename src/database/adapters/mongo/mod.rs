@@ -15,15 +15,19 @@
 //! are all accepted.
 
 use std::{
-    sync::{atomic::{AtomicBool, Ordering}, Arc},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
 use async_trait::async_trait;
 use futures::TryStreamExt;
 use mongodb::{
-    Client, error::Error as MongoError,
-    bson::{DateTime, doc, oid::ObjectId, Bson, Document},
+    Client,
+    bson::{Bson, DateTime, Document, doc, oid::ObjectId},
+    error::Error as MongoError,
 };
 use tokio::time::timeout;
 
@@ -68,7 +72,11 @@ fn build_uri(params: &MongoParams) -> String {
     let creds = if params.username.is_empty() {
         String::new()
     } else {
-        format!("{}:{}@", percent_encode(&params.username), percent_encode(&params.password))
+        format!(
+            "{}:{}@",
+            percent_encode(&params.username),
+            percent_encode(&params.password)
+        )
     };
     let mut url = format!(
         "mongodb://{creds}{}:{}/{}",
@@ -256,7 +264,9 @@ impl MongoExecutor {
         match call.method.as_str() {
             // --- db-level -------------------------------------------------
             "stats" if call.coll.is_empty() => Ok(ResultView::Map(doc_to_map(
-                db.run_command(doc! { "dbStats": 1 }).await.map_err(|e| map_mongo_error(&e))?,
+                db.run_command(doc! { "dbStats": 1 })
+                    .await
+                    .map_err(|e| map_mongo_error(&e))?,
             ))),
             // --- collection-level ------------------------------------------
             "find" => Ok(find_view(&self.client, &self.db, &call.coll, call).await?),
@@ -278,7 +288,8 @@ impl MongoExecutor {
                 let filter = first_doc(&call.args)?;
                 let n = timeout(
                     QUERY_TIMEOUT,
-                    db.collection::<Document>(&call.coll).count_documents(filter),
+                    db.collection::<Document>(&call.coll)
+                        .count_documents(filter),
                 )
                 .await
                 .map_err(|_| query_timeout())?
@@ -365,10 +376,7 @@ impl MongoExecutor {
                 .await
                 .map_err(|_| query_timeout())?
                 .map_err(|e| map_mongo_error(&e))?;
-                Ok(ResultView::Text(format!(
-                    "inserted: {:?}",
-                    r.inserted_id
-                )))
+                Ok(ResultView::Text(format!("inserted: {:?}", r.inserted_id)))
             }
             "insertmany" => {
                 let src = call
@@ -420,10 +428,7 @@ impl MongoExecutor {
                         .map_err(|_| query_timeout())?
                         .map_err(|e| map_mongo_error(&e))?
                 };
-                Ok(ResultView::Text(format!(
-                    "deleted: {}",
-                    r.deleted_count
-                )))
+                Ok(ResultView::Text(format!("deleted: {}", r.deleted_count)))
             }
             "drop" => {
                 timeout(QUERY_TIMEOUT, db.collection::<Document>(&call.coll).drop())
@@ -459,7 +464,12 @@ impl MongoExecutor {
             .map_err(|e| map_mongo_error(&e))?;
         let mut pairs: Vec<(String, Value)> = res
             .iter()
-            .filter(|(k, _)| matches!(k.as_str(), "version" | "gitVersion" | "modules" | "javascriptEngine" | "sysInfo"))
+            .filter(|(k, _)| {
+                matches!(
+                    k.as_str(),
+                    "version" | "gitVersion" | "modules" | "javascriptEngine" | "sysInfo"
+                )
+            })
             .map(|(k, v)| (k.clone(), bson_to_value(v)))
             .collect();
         pairs.insert(0, ("db".to_string(), Value::String(self.db.clone())));
@@ -467,12 +477,7 @@ impl MongoExecutor {
     }
 
     async fn list_collections(&self) -> ResultView {
-        match self
-            .client
-            .database(&self.db)
-            .list_collection_names()
-            .await
-        {
+        match self.client.database(&self.db).list_collection_names().await {
             Ok(names) => {
                 let items: Vec<Value> = names.into_iter().map(Value::String).collect();
                 ResultView::List(items)
@@ -543,10 +548,13 @@ impl Browser for MongoBrowser {
                     .collect())
             }
             1 => {
-                let names = timeout(CONNECT_TIMEOUT, self.database(&path[0]).list_collection_names())
-                    .await
-                    .map_err(|_| DbError::Connection("list collections timed out".into()))?
-                    .map_err(|e| map_mongo_error(&e))?;
+                let names = timeout(
+                    CONNECT_TIMEOUT,
+                    self.database(&path[0]).list_collection_names(),
+                )
+                .await
+                .map_err(|_| DbError::Connection("list collections timed out".into()))?
+                .map_err(|e| map_mongo_error(&e))?;
                 Ok(names
                     .into_iter()
                     .map(|name| Node {
@@ -557,7 +565,9 @@ impl Browser for MongoBrowser {
                     })
                     .collect())
             }
-            _ => Err(internal("browser path too deep — pick a collection, not a field")),
+            _ => Err(internal(
+                "browser path too deep — pick a collection, not a field",
+            )),
         }
     }
 
@@ -606,11 +616,17 @@ impl Browser for MongoBrowser {
         };
         match path.len() {
             0 => {
-                let res = db.run_command(doc! { "buildInfo": 1 }).await.map_err(|e| map_mongo_error(&e))?;
+                let res = db
+                    .run_command(doc! { "buildInfo": 1 })
+                    .await
+                    .map_err(|e| map_mongo_error(&e))?;
                 Ok(ResultView::Map(doc_to_map(res)))
             }
             1 => {
-                let res = db.run_command(doc! { "dbStats": 1 }).await.map_err(|e| map_mongo_error(&e))?;
+                let res = db
+                    .run_command(doc! { "dbStats": 1 })
+                    .await
+                    .map_err(|e| map_mongo_error(&e))?;
                 Ok(ResultView::Map(doc_to_map(res)))
             }
             _ => {
@@ -619,10 +635,7 @@ impl Browser for MongoBrowser {
                     .run_command(doc! { "collStats": coll.clone() })
                     .await
                     .map_err(|e| map_mongo_error(&e))?;
-                if let Ok(idx) = db
-                    .run_command(doc! { "listIndexes": coll.clone() })
-                    .await
-                {
+                if let Ok(idx) = db.run_command(doc! { "listIndexes": coll.clone() }).await {
                     if let Some(names) = idx
                         .get("cursor")
                         .and_then(|c| c.as_document())
@@ -814,7 +827,9 @@ fn parse_chain(stmt: &str) -> DbResult<ParsedCall> {
         hint: Some("e.g. db.users.find({ status: \"active\" })".into()),
     })?;
     let head = stmt[..open].to_lowercase();
-    let rest = head.strip_prefix("db.").ok_or_else(|| internal("call must start with db."))?;
+    let rest = head
+        .strip_prefix("db.")
+        .ok_or_else(|| internal("call must start with db."))?;
     let (coll, method) = match rest.rsplit_once('.') {
         Some((c, m)) => (c.to_string(), m.to_string()),
         // `db.stats()` — no collection segment.
@@ -833,7 +848,9 @@ fn parse_chain(stmt: &str) -> DbResult<ParsedCall> {
     // Method chains like .sort({...}).limit(n) fold into the call.
     let mut tail = after.trim().to_string();
     while let Some(idx) = tail.find('.') {
-        let Some(open2) = tail[idx..].find('(') else { break };
+        let Some(open2) = tail[idx..].find('(') else {
+            break;
+        };
         let open2 = idx + open2;
         let mname = tail[..open2].trim_start_matches('.').to_lowercase();
         let (inner, after2) = extract_parens(&tail, open2)?;
@@ -841,9 +858,7 @@ fn parse_chain(stmt: &str) -> DbResult<ParsedCall> {
             "sort" => call.sort = Some(parse_one_doc(&inner)?),
             "limit" => call.limit = Some(parse_scalar_i64(&inner)?),
             "skip" => call.skip = Some(parse_scalar_i64(&inner)?),
-            "projection" => {
-                call.projection = Some(parse_one_doc(&inner)?)
-            }
+            "projection" => call.projection = Some(parse_one_doc(&inner)?),
             other => {
                 return Err(DbError::Query {
                     message: format!("unsupported chained method: .{other}()"),
@@ -851,7 +866,7 @@ fn parse_chain(stmt: &str) -> DbResult<ParsedCall> {
                     code: None,
                     detail: None,
                     hint: Some("supported chains: .sort() .limit() .skip() .projection()".into()),
-                })
+                });
             }
         }
         tail = after2.trim().to_string();
@@ -959,7 +974,9 @@ fn arg_doc(s: &str) -> DbResult<Document> {
 
 fn unquote_or_bare(s: &str) -> &str {
     let s = s.trim();
-    if s.len() >= 2 && ((s.starts_with('\'') && s.ends_with('\'')) || (s.starts_with('"') && s.ends_with('"'))) {
+    if s.len() >= 2
+        && ((s.starts_with('\'') && s.ends_with('\'')) || (s.starts_with('"') && s.ends_with('"')))
+    {
         &s[1..s.len() - 1]
     } else {
         s
@@ -990,7 +1007,8 @@ fn parse_one_doc(s: &str) -> DbResult<Document> {
 
 fn parse_scalar_i64(s: &str) -> DbResult<i64> {
     let s = unquote_or_bare(s.trim());
-    s.parse::<i64>().map_err(|e| internal(format!("expected an integer, got '{s}': {e}")))
+    s.parse::<i64>()
+        .map_err(|e| internal(format!("expected an integer, got '{s}': {e}")))
 }
 
 // ---------------------------------------------------------------------------
@@ -1047,7 +1065,12 @@ impl Parser {
                     self.pos += 1;
                     return Ok(doc);
                 }
-                Some(c) if c.is_ascii_alphanumeric() || c == '_' || c == '$' || c == '"' || c == '\'' => {}
+                Some(c)
+                    if c.is_ascii_alphanumeric()
+                        || c == '_'
+                        || c == '$'
+                        || c == '"'
+                        || c == '\'' => {}
                 _ => {
                     let found = self.peek().unwrap_or('?');
                     return Err(internal(format!(
@@ -1106,9 +1129,7 @@ impl Parser {
     }
 
     fn parse_string(&mut self) -> DbResult<String> {
-        let quote = self
-            .peek()
-            .expect("caller checks for a quote");
+        let quote = self.peek().expect("caller checks for a quote");
         self.pos += 1;
         let mut out = String::new();
         loop {
@@ -1132,8 +1153,12 @@ impl Parser {
                         Some('/') => out.push('/'),
                         Some('u') => {
                             // \uXXXX → single BMP char if valid, else literal.
-                            if self.chars[self.pos + 1..self.pos + 5].iter().all(|c| c.is_ascii_hexdigit()) {
-                                let hex: String = self.chars[self.pos + 1..self.pos + 5].iter().collect();
+                            if self.chars[self.pos + 1..self.pos + 5]
+                                .iter()
+                                .all(|c| c.is_ascii_hexdigit())
+                            {
+                                let hex: String =
+                                    self.chars[self.pos + 1..self.pos + 5].iter().collect();
                                 if let Ok(cp) = u32::from_str_radix(&hex, 16) {
                                     if let Some(ch) = char::from_u32(cp) {
                                         out.push(ch);
@@ -1174,7 +1199,9 @@ impl Parser {
             } else if c == '.' || c == 'e' || c == 'E' {
                 is_float = true;
                 self.pos += 1;
-            } else if matches!(c, '+' | '-') && matches!(self.chars.get(self.pos - 1), Some('e') | Some('E')) {
+            } else if matches!(c, '+' | '-')
+                && matches!(self.chars.get(self.pos - 1), Some('e') | Some('E'))
+            {
                 self.pos += 1;
             } else {
                 break;
@@ -1227,7 +1254,9 @@ impl Parser {
             ahead += 1;
         }
         if self.chars.get(ahead) != Some(&'(') {
-            return Err(internal(format!("{word} must be called like {word}(\"…\")")));
+            return Err(internal(format!(
+                "{word} must be called like {word}(\"…\")"
+            )));
         }
         self.pos = ahead + 1;
         let arg = {
@@ -1283,9 +1312,10 @@ fn parse_value(input: &str) -> DbResult<Bson> {
     let v = parser.parse_value()?;
     parser.skip_ws();
     if parser.pos != parser.chars.len() {
-        return Err(internal(
-            format!("trailing input after document: '{}'", &input[parser.pos.min(input.len())..]),
-        ));
+        return Err(internal(format!(
+            "trailing input after document: '{}'",
+            &input[parser.pos.min(input.len())..]
+        )));
     }
     Ok(v)
 }
@@ -1470,7 +1500,7 @@ async fn find_result(
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_chain, parse_one_doc, split_statements, Parser, Bson};
+    use super::{Bson, Parser, parse_chain, parse_one_doc, split_statements};
 
     #[test]
     fn splits_on_semicolons() {
@@ -1491,7 +1521,8 @@ mod tests {
 
     #[test]
     fn parses_filter_and_chain() {
-        let call = parse_chain("db.users.find({age: {$gt: 21}}).limit(10).skip(5).sort({age: -1})").unwrap();
+        let call = parse_chain("db.users.find({age: {$gt: 21}}).limit(10).skip(5).sort({age: -1})")
+            .unwrap();
         assert_eq!(call.method, "find");
         assert_eq!(call.args.len(), 1);
         let doc = parse_one_doc(&call.args[0]).unwrap();
@@ -1522,7 +1553,8 @@ mod tests {
 
     #[test]
     fn parses_aggregate_pipeline() {
-        let call = parse_chain("db.users.aggregate([{$match: {city: 'NY'}}, {$sort: {age: -1}}])").unwrap();
+        let call = parse_chain("db.users.aggregate([{$match: {city: 'NY'}}, {$sort: {age: -1}}])")
+            .unwrap();
         assert_eq!(call.method, "aggregate");
         // args hold the raw source text; parse the pipeline array out of it.
         let mut p = Parser {
@@ -1579,10 +1611,7 @@ mod smoke_tests {
         let mut browser = conn.browser().expect("browser");
         let dbs = browser.children(&[]).await.unwrap();
         assert!(dbs.iter().any(|n| n.name.contains("dbxsmoke")));
-        let colls = browser
-            .children(&["dbxsmoke".to_string()])
-            .await
-            .unwrap();
+        let colls = browser.children(&["dbxsmoke".to_string()]).await.unwrap();
         assert!(colls.iter().any(|n| n.name.contains("users")));
 
         let mut exec = conn.executor().expect("executor");
@@ -1622,4 +1651,3 @@ mod smoke_tests {
             .expect("delete");
     }
 }
-

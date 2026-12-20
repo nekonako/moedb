@@ -76,7 +76,9 @@ pub enum Action {
 
     // Connection CRUD dialogs
     ConnectSelected,
-    ConnectByName { name: String },
+    ConnectByName {
+        name: String,
+    },
     Connected {
         name: String,
         language: QueryLanguage,

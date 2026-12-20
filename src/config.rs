@@ -83,11 +83,30 @@ pub struct MongoParams {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MySqlParams {
+    pub host: String,
+    pub port: u16,
+    pub db: String,
+    pub username: String,
+    pub password: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SqliteParams {
+    /// Filesystem path to the SQLite database file (`:memory:` allowed).
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "driver", rename_all = "kebab-case")]
 pub enum DatabaseConfig {
     Postgres(PgParams),
     Redis(RedisParams),
     Mongo(MongoParams),
+    Mysql(MySqlParams),
+    Sqlite(SqliteParams),
 }
 
 impl DatabaseConfig {
@@ -96,6 +115,8 @@ impl DatabaseConfig {
             Self::Postgres(_) => "postgres",
             Self::Redis(_) => "redis",
             Self::Mongo(_) => "mongodb",
+            Self::Mysql(_) => "mysql",
+            Self::Sqlite(_) => "sqlite",
         }
     }
 
@@ -104,8 +125,64 @@ impl DatabaseConfig {
             Self::Postgres(p) => format!("{}:{}/{}", p.host, p.port, p.db_name),
             Self::Redis(p) => format!("{}:{}/{}", p.host, p.port, p.db),
             Self::Mongo(p) => format!("{}:{}/{}", p.host, p.port, p.db),
+            Self::Mysql(p) => format!("{}:{}/{}", p.host, p.port, p.db),
+            Self::Sqlite(p) => p.path.clone(),
         }
     }
+}
+
+/// Parse a MySQL/MariaDB URL (`mysql://`) into params.
+///
+/// Accepts `mysql://[user:pass@]host[:port]/db`. Port defaults to 3306 and
+/// the database to `mysql` (an instance always has that one).
+pub fn parse_mysql_url(raw: &str) -> Result<MySqlParams, String> {
+    let rest = raw
+        .strip_prefix("mysql://")
+        .ok_or_else(|| "expected a mysql:// URL".to_string())?;
+    // Drop query/fragment — not part of the connection params.
+    let rest = rest.split(['?', '#']).next().unwrap_or(rest);
+
+    // Optional user:pass@ prefix.
+    let (auth, hostport_db) = match rest.rsplit_once('@') {
+        Some((auth, hp)) => (Some(auth), hp),
+        None => (None, rest),
+    };
+    let (username, password) = match auth {
+        Some(a) => match a.split_once(':') {
+            Some((u, p)) => (u.to_string(), p.to_string()),
+            None => (a.to_string(), String::new()),
+        },
+        None => (String::new(), String::new()),
+    };
+
+    // host[:port]/db
+    let (hostport, db) = match hostport_db.split_once('/') {
+        Some((h, d)) => (h, d),
+        None => (hostport_db, ""),
+    };
+    if hostport.is_empty() {
+        return Err("missing host in mysql:// URL".to_string());
+    }
+    let (host, port) = match hostport.rsplit_once(':') {
+        Some((h, p)) => (
+            h.to_string(),
+            p.parse::<u16>()
+                .map_err(|_| format!("invalid port in mysql:// URL: {p}"))?,
+        ),
+        None => (hostport.to_string(), 3306),
+    };
+
+    Ok(MySqlParams {
+        host,
+        port,
+        db: if db.is_empty() {
+            "mysql".to_string()
+        } else {
+            db.to_string()
+        },
+        username,
+        password,
+    })
 }
 
 /// Parse a MongoDB URI (`mongodb://` or `mongodb+srv://`) into params.
@@ -310,8 +387,8 @@ pub fn load(path: &Path) -> Result<Config> {
     }
     let content = fs::read_to_string(path)
         .with_context(|| format!("Failed to read config: {}", path.display()))?;
-    let mut config: Config =
-        toml::from_str(&content).with_context(|| format!("Failed to parse config: {}", path.display()))?;
+    let mut config: Config = toml::from_str(&content)
+        .with_context(|| format!("Failed to parse config: {}", path.display()))?;
     config.migrate_legacy();
     Ok(config)
 }

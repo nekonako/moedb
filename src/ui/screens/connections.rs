@@ -69,8 +69,7 @@ pub fn render(frame: &mut Frame, state: &State) {
             }
             TreeRow::Conn { project, conn } => {
                 let c = &state.connections.projects[*project].connections[*conn];
-                let connecting =
-                    state.connections.connecting.as_deref() == Some(c.name.as_str());
+                let connecting = state.connections.connecting.as_deref() == Some(c.name.as_str());
                 let connected = !connecting
                     && state
                         .workspace
@@ -137,11 +136,7 @@ pub fn render(frame: &mut Frame, state: &State) {
             s.push(' ');
         }
         lines.push(
-            Line::styled(
-                s,
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
-            )
-            .centered(),
+            Line::styled(s, Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)).centered(),
         );
     }
     lines.push(Line::from(""));
@@ -180,11 +175,13 @@ pub fn render(frame: &mut Frame, state: &State) {
         .collect();
     lines.push(Line::from(hint_spans).centered());
     if state.connections.projects.is_empty() {
-        lines.push(Line::from(Span::styled(
-            "no projects yet — press 'p' to create one",
-            Style::default().fg(FG),
-        ))
-        .centered());
+        lines.push(
+            Line::from(Span::styled(
+                "no projects yet — press 'p' to create one",
+                Style::default().fg(FG),
+            ))
+            .centered(),
+        );
     }
 
     let top_pad = panels[1].height.saturating_sub(lines.len() as u16) / 2;
