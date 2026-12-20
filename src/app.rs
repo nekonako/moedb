@@ -16,7 +16,7 @@ use ratatui::{Terminal, backend::CrosstermBackend, layout::Rect};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
-use crate::action::Action;
+use crate::action::{Action, SplitDrag};
 use crate::config::Config;
 use crate::effect::{self, Connections};
 use crate::state::{AppState, Dialog, Focus, Screen, State};
@@ -180,6 +180,30 @@ fn map_mouse(state: &State, mouse: MouseEvent) -> Vec<Action> {
     let rects = compute_layout(Rect::new(0, 0, w, h), state);
 
     match mouse.kind {
+        MouseEventKind::Drag(MouseButton::Left) => match state.drag_split {
+            Some(SplitDrag::ExplorerWidth) => {
+                let w = state.last_term_size.0.max(1);
+                let pct = (u64::from(x) * 100 / u64::from(w)).min(100) as u8;
+                vec![Action::SplitDragMove(pct)]
+            }
+            Some(SplitDrag::EditorHeight) => {
+                if let (Some(ed), Some(res)) = (rects.editor, rects.results) {
+                    let total = u64::from(ed.height + res.height).max(1);
+                    let above = u64::from(y.saturating_sub(ed.y)) * 100;
+                    vec![Action::SplitDragMove((above / total).min(100) as u8)]
+                } else {
+                    vec![]
+                }
+            }
+            None => vec![],
+        },
+        MouseEventKind::Up(MouseButton::Left) => {
+            if state.drag_split.is_some() {
+                vec![Action::EndSplitDrag]
+            } else {
+                vec![]
+            }
+        }
         MouseEventKind::ScrollDown => {
             if rects.explorer.is_some_and(|r| contains(r, x, y)) {
                 vec![Action::ExplorerMove(2)]
@@ -203,6 +227,24 @@ fn map_mouse(state: &State, mouse: MouseEvent) -> Vec<Action> {
             }
         }
         MouseEventKind::Down(MouseButton::Left) => {
+            // Splitter grab zones (the shared border cell plus one) win over
+            // panel clicks so dragging resizes without selecting content.
+            if let Some(exp) = rects.explorer
+                && (rects.editor.is_some() || rects.results.is_some())
+                && y > 0
+                && y < h.saturating_sub(1)
+                && x.abs_diff(exp.right()) <= 1
+            {
+                return vec![Action::BeginSplitDrag(SplitDrag::ExplorerWidth)];
+            }
+            if let (Some(ed), Some(_)) = (rects.editor, rects.results)
+                && x >= ed.x
+                && x < ed.right()
+                && y.abs_diff(ed.bottom()) <= 1
+            {
+                return vec![Action::BeginSplitDrag(SplitDrag::EditorHeight)];
+            }
+
             if let Some(tabs_rect) = rects.tabs
                 && contains(tabs_rect, x, y)
                 && let Some(ws) = &state.workspace

@@ -525,6 +525,8 @@ fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>> {
         kv("1/2/3  Tab/S-Tab", "Focus Explorer / Editor / Results"),
         kv("t / Ctrl+T / ^W", "New query tab / close active tab"),
         kv("[ / ]  Ctrl+Tab", "Previous / next tab (multi-connection aware)"),
+        kv("^←/^→  or drag", "Resize explorer width"),
+        kv("^↑/^↓  or drag", "Resize editor / results split"),
         kv("b / z / T / M", "Sidebar / zoom / toggle TX / add parallel DB"),
         kv("Ctrl+O", "Cycle between open connections (switch instantly)"),
         kv("C / q / Ctrl+C", "Disconnect active DB / quit dbx"),

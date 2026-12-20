@@ -18,6 +18,8 @@ pub use workspace::WorkspaceState;
 
 use std::path::PathBuf;
 
+use crate::action::SplitDrag;
+
 use crate::config::Config;
 use crate::storage::SavedQuery;
 
@@ -128,6 +130,8 @@ pub struct State {
     pub clipboard: Option<String>,
     pub pending_g: bool,
     pub last_term_size: (u16, u16),
+    /// Splitter currently being dragged with the mouse, if any.
+    pub drag_split: Option<SplitDrag>,
 }
 
 impl State {
@@ -156,6 +160,7 @@ impl State {
             clipboard: None,
             pending_g: false,
             last_term_size: (80, 24),
+            drag_split: None,
         }
     }
 

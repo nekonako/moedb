@@ -45,7 +45,7 @@ pub fn compute_layout(area: Rect, state: &State) -> WorkspaceRects {
     } else if ws.zoomed || !ws.show_explorer {
         layout[1]
     } else {
-        let sidebar_w = (layout[1].width / 4).clamp(24, 36);
+        let sidebar_w = (u64::from(layout[1].width) * u64::from(ws.explorer_pct) / 100) as u16;
         let body = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([Constraint::Length(sidebar_w), Constraint::Min(30)])
@@ -74,9 +74,11 @@ pub fn compute_layout(area: Rect, state: &State) -> WorkspaceRects {
             } else if ws.zoomed && state.focus == Focus::Results {
                 rects.results = Some(right[1]);
             } else {
+                let editor_h =
+                    (u64::from(right[1].height) * u64::from(ws.editor_pct) / 100) as u16;
                 let split = Layout::default()
                     .direction(Direction::Vertical)
-                    .constraints([Constraint::Percentage(40), Constraint::Percentage(60)])
+                    .constraints([Constraint::Length(editor_h), Constraint::Min(3)])
                     .split(right[1]);
                 rects.editor = Some(split[0]);
                 rects.results = Some(split[1]);
@@ -142,7 +144,7 @@ pub fn render(frame: &mut Frame, state: &State) {
             let main_area = if ws.zoomed || !ws.show_explorer {
                 layout[1]
             } else {
-                let sidebar_w = (layout[1].width / 4).clamp(24, 36);
+                let sidebar_w = (u64::from(layout[1].width) * u64::from(ws.explorer_pct) / 100) as u16;
                 Layout::default()
                     .direction(Direction::Horizontal)
                     .constraints([Constraint::Length(sidebar_w), Constraint::Min(30)])

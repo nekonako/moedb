@@ -2,6 +2,13 @@ use crate::config::ConnectionConfig;
 use crate::database::{DbCapabilities, Node, QueryLanguage, QueryResult, ResultView};
 use crate::state::Focus;
 
+/// Which workspace splitter a mouse drag is currently adjusting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SplitDrag {
+    ExplorerWidth,
+    EditorHeight,
+}
+
 pub enum Action {
     Quit,
     Tick,
@@ -24,6 +31,15 @@ pub enum Action {
     FocusPrev,
     ToggleSidebar,
     ToggleZoom,
+    /// Resize the explorer sidebar (delta in percent of body width).
+    ResizeExplorer(isize),
+    /// Resize the editor/results split (delta in percent; positive grows editor).
+    ResizeEditor(isize),
+    /// Mouse grabbed a splitter; subsequent `SplitDragMove` events resize it.
+    BeginSplitDrag(SplitDrag),
+    /// Drag move: target share in percent (clamped per-splitter in `update`).
+    SplitDragMove(u8),
+    EndSplitDrag,
     OpenConnectionsScreen,
     Disconnect,
     /// Switch the workspace to another already-open connection (no reconnect).

@@ -217,6 +217,12 @@ fn map_workspace(state: &State, key: KeyEvent, ctrl: bool, alt: bool, shift: boo
             KeyCode::Char('o') => return vec![Action::CycleConnection(1)],
             KeyCode::Tab => return vec![Action::CycleTab(1)],
             KeyCode::BackTab => return vec![Action::CycleTab(-1)],
+            // Panel resizing: horizontal arrows resize the explorer sidebar,
+            // vertical arrows grow/shrink the editor (results take the rest).
+            KeyCode::Left => return vec![Action::ResizeExplorer(-2)],
+            KeyCode::Right => return vec![Action::ResizeExplorer(2)],
+            KeyCode::Up => return vec![Action::ResizeEditor(2)],
+            KeyCode::Down => return vec![Action::ResizeEditor(-2)],
             _ => {}
         }
     }
@@ -284,8 +290,10 @@ fn map_editor(state: &State, key: KeyEvent, ctrl: bool, alt: bool) -> Vec<Action
         KeyCode::Char('v') if ctrl => vec![Action::EditorPaste],
         KeyCode::Char('p') if ctrl => vec![Action::EditorHistoryPrev],
         KeyCode::Char('n') if ctrl => vec![Action::EditorHistoryNext],
-        KeyCode::Left if ctrl || alt => vec![Action::EditorMoveWordLeft],
-        KeyCode::Right if ctrl || alt => vec![Action::EditorMoveWordRight],
+        // Word-wise movement via Alt; Ctrl+Left/Right is reserved for the
+        // global explorer-resize shortcut.
+        KeyCode::Left if alt => vec![Action::EditorMoveWordLeft],
+        KeyCode::Right if alt => vec![Action::EditorMoveWordRight],
         KeyCode::Up if alt => vec![Action::EditorHistoryPrev],
         KeyCode::Down if alt => vec![Action::EditorHistoryNext],
         KeyCode::Up => vec![Action::EditorMoveUp],

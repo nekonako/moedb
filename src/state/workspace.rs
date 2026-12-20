@@ -6,6 +6,11 @@ use crate::database::{DbCapabilities, QueryLanguage};
 use super::ExplorerState;
 use super::tab::{QueryTab, TabKind};
 
+/// Allowed range (in percent) for the explorer sidebar width.
+pub const EXPLORER_PCT_RANGE: (u8, u8) = (12, 50);
+/// Allowed range (in percent) for the editor share of the editor/results split.
+pub const EDITOR_PCT_RANGE: (u8, u8) = (15, 85);
+
 pub struct WorkspaceState {
     pub connection_name: String,
     pub language: QueryLanguage,
@@ -19,6 +24,10 @@ pub struct WorkspaceState {
     pub active_tab: usize,
     pub show_explorer: bool,
     pub zoomed: bool,
+    /// Explorer sidebar width, as a percent of the workspace body area.
+    pub explorer_pct: u8,
+    /// Editor height share of the editor/results split, in percent.
+    pub editor_pct: u8,
     pub tx_states: HashMap<String, bool>,
     /// Explorer trees of non-active connections, restored instantly on switch.
     pub explorer_cache: HashMap<String, ExplorerState>,
@@ -48,6 +57,8 @@ impl WorkspaceState {
             active_tab: 0,
             show_explorer: true,
             zoomed: false,
+            explorer_pct: 15,
+            editor_pct: 40,
             tx_states,
             explorer_cache: HashMap::new(),
             schema_caches: HashMap::new(),

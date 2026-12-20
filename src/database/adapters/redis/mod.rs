@@ -1,9 +1,12 @@
-//! Redis adapter (skeleton).
+//! Redis adapter.
 //!
 //! Proves the agnostic design: no SQL parser, no SQL safety guard, no
-//! transaction model — just a RESP command console. The key browser
-//! (SCAN-based tree + value viewer) is a later milestone; for now the
-//! explorer is intentionally empty and `execute()` runs single commands.
+//! transaction model — just a RESP command console. The browser is a
+//! `SCAN`-based key tree (capped at [`MAX_BROWSER_KEYS`]) with per-type
+//! value previews (`string`/`list`/`set`/`zset`/`hash`/`stream`), per-key
+//! describe (type/TTL/encoding/length) and cached sample queries.
+//! Capabilities report `cancel: false` / `explain_analyze: false` so the
+//! UI never promises F6/F7 for Redis.
 
 use std::{
     sync::{
@@ -339,12 +342,20 @@ async fn query_cmd(
         .map_err(map_redis_error)
 }
 
+/// `TYPE` replies with a simple string (per the Redis protocol spec) while
+/// SCAN payloads and most value replies use bulk strings; accept both.
+fn value_to_text(value: &redis::Value) -> Option<String> {
+    match value {
+        redis::Value::BulkString(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
+        redis::Value::SimpleString(s) => Some(s.clone()),
+        redis::Value::Int(i) => Some(i.to_string()),
+        _ => None,
+    }
+}
+
 async fn key_type(guard: &mut MultiplexedConnection, key: &str) -> DbResult<String> {
     let value = query_cmd(guard, redis::cmd("TYPE").arg(key)).await?;
-    Ok(match value {
-        redis::Value::BulkString(bytes) => String::from_utf8_lossy(&bytes).to_string(),
-        _ => "unknown".to_string(),
-    })
+    Ok(value_to_text(&value).unwrap_or_else(|| "unknown".to_string()))
 }
 
 /// SCAN-family replies are `[cursor, [item, ...]]`.
@@ -362,17 +373,11 @@ fn parse_scan_reply(reply: &redis::Value) -> DbResult<(String, Vec<String>)> {
         redis::Value::Array(items) if items.len() == 2 => items,
         _ => return Err(invalid()),
     };
-    let cursor = match &items[0] {
-        redis::Value::BulkString(bytes) => String::from_utf8_lossy(bytes).to_string(),
-        _ => return Err(invalid()),
-    };
+    let cursor = value_to_text(&items[0]).ok_or_else(invalid)?;
     let keys = match &items[1] {
         redis::Value::Array(list) => list
             .iter()
-            .map(|item| match item {
-                redis::Value::BulkString(bytes) => String::from_utf8_lossy(bytes).to_string(),
-                _ => String::new(),
-            })
+            .map(|item| value_to_text(item).unwrap_or_default())
             .collect(),
         _ => return Err(invalid()),
     };
@@ -659,10 +664,7 @@ impl Browser for RedisBrowser {
 
         let mut nodes = Vec::new();
         for (key, kind) in keys.into_iter().zip(types) {
-            let kind = match kind {
-                redis::Value::BulkString(bytes) => String::from_utf8_lossy(&bytes).to_string(),
-                _ => "unknown".to_string(),
-            };
+            let kind = value_to_text(&kind).unwrap_or_else(|| "unknown".to_string());
             self.types.insert(key.clone(), kind.clone());
             nodes.push(Node {
                 name: key,
@@ -717,14 +719,14 @@ impl Browser for RedisBrowser {
             // CLIENT INFO reports the db this connection actually sits on,
             // which may differ from the configured one after a console SELECT.
             let info = query_cmd(&mut guard, redis::cmd("CLIENT").arg("INFO")).await?;
-            let db = match info {
-                redis::Value::BulkString(bytes) => String::from_utf8_lossy(&bytes)
-                    .split_whitespace()
-                    .find_map(|tok| tok.strip_prefix("db="))
-                    .and_then(|v| v.parse::<u16>().ok())
-                    .unwrap_or(self.db),
-                _ => self.db,
-            };
+            let db = value_to_text(&info)
+                .map(|text| {
+                    text.split_whitespace()
+                        .find_map(|tok| tok.strip_prefix("db="))
+                        .and_then(|v| v.parse::<u16>().ok())
+                        .unwrap_or(self.db)
+                })
+                .unwrap_or(self.db);
             props.push(("db".to_string(), Value::Integer(db as i64)));
             props.push(("keys".to_string(), Value::Integer(count)));
             props.push(("status".to_string(), Value::String("connected".into())));
@@ -901,5 +903,74 @@ mod tests {
         assert!(parse_scan_reply(&reply).is_err());
         let wrong_len = redis::Value::Array(vec![redis::Value::BulkString(b"0".to_vec())]);
         assert!(parse_scan_reply(&wrong_len).is_err());
+    }
+
+    #[test]
+    fn value_to_text_accepts_simple_and_bulk_strings() {
+        // TYPE replies as a simple string per the protocol spec.
+        assert_eq!(
+            value_to_text(&redis::Value::SimpleString("string".into())),
+            Some("string".to_string())
+        );
+        assert_eq!(
+            value_to_text(&redis::Value::BulkString(b"hash".to_vec())),
+            Some("hash".to_string())
+        );
+        assert_eq!(value_to_text(&redis::Value::Int(17)), Some("17".to_string()));
+        assert_eq!(value_to_text(&redis::Value::Nil), None);
+    }
+
+    #[test]
+    fn parse_scan_reply_accepts_simple_string_cursor() {
+        let reply = redis::Value::Array(vec![
+            redis::Value::SimpleString("17".to_string()),
+            redis::Value::Array(vec![redis::Value::BulkString(b"user:1".to_vec())]),
+        ]);
+        let (cursor, keys) = parse_scan_reply(&reply).unwrap();
+        assert_eq!(cursor, "17");
+        assert_eq!(keys, vec!["user:1".to_string()]);
+    }
+
+    /// End-to-end run against a live server (dev box keeps redis:7 up on
+    /// 127.0.0.1:6379): `cargo test e2e -- --ignored`.
+    #[tokio::test]
+    #[ignore = "requires a live Redis at 127.0.0.1:6379"]
+    async fn e2e_browser_typed_keys() {
+        let params = RedisParams {
+            host: "127.0.0.1".into(),
+            port: 6379,
+            db: 0,
+            password: String::new(),
+        };
+        let conn = RedisConnection::connect(&params).await.expect("live Redis");
+        let mut browser = conn.browser().expect("browser");
+        let nodes = browser.children(&[]).await.expect("children");
+        assert!(!nodes.is_empty(), "expected seeded keys");
+        for node in &nodes {
+            assert_ne!(
+                node.detail.as_deref(),
+                Some("unknown"),
+                "key '{}' came back untyped", node.name
+            );
+        }
+        // Preview at least one key per well-known type.
+        for kind in ["string", "hash", "list", "set", "zset", "stream"] {
+            let Some(node) = nodes.iter().find(|n| n.detail.as_deref() == Some(kind)) else {
+                continue;
+            };
+            let result = browser
+                .preview(
+                    std::slice::from_ref(&node.name),
+                    &PreviewOptions {
+                        limit: 5,
+                        offset: 0,
+                        filter: None,
+                        order_by: None,
+                    },
+                )
+                .await
+                .unwrap_or_else(|e| panic!("preview {kind} ({}): {e}", node.name));
+            assert!(!result.columns.is_empty(), "{kind} preview had no columns");
+        }
     }
 }

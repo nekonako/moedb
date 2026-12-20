@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use crate::action::Action;
+use crate::action::{Action, SplitDrag};
 use crate::completion;
 use crate::database::adapters::postgres::{
     projection::{build_delete_sql, build_update_sql, format_cell_sql, quote_ident},
@@ -11,6 +11,7 @@ use crate::database::{DbCapabilities, NodeKind, ResultView, sql_safety};
 use crate::effect::Effect;
 use crate::state::connections::ConnectionFormState;
 use crate::state::explorer::{LoadState, TreeNode};
+use crate::state::workspace::{EDITOR_PCT_RANGE, EXPLORER_PCT_RANGE};
 use crate::state::{
     Dialog, Focus, NoticeKind, PaletteItem, PaletteState, PaletteTarget, QueryStatus, Screen,
     State, TabKind, WorkspaceState,
@@ -25,6 +26,11 @@ fn db_caps(state: &State, conn: &str) -> DbCapabilities {
         .as_ref()
         .map(|ws| ws.caps_for(conn))
         .unwrap_or_default()
+}
+
+/// Clamp a signed percent value into a splitter's allowed range.
+fn clamp_pct(value: i64, range: (u8, u8)) -> u8 {
+    value.clamp(i64::from(range.0), i64::from(range.1)) as u8
 }
 
 pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
@@ -224,6 +230,46 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
             if let Some(ws) = &mut state.workspace {
                 ws.zoomed = !ws.zoomed;
             }
+            vec![]
+        }
+
+        Action::ResizeExplorer(delta) => {
+            if let Some(ws) = &mut state.workspace {
+                ws.explorer_pct = clamp_pct(i64::from(ws.explorer_pct) + delta as i64, EXPLORER_PCT_RANGE);
+            }
+            vec![]
+        }
+
+        Action::ResizeEditor(delta) => {
+            if let Some(ws) = &mut state.workspace {
+                ws.editor_pct = clamp_pct(i64::from(ws.editor_pct) + delta as i64, EDITOR_PCT_RANGE);
+            }
+            vec![]
+        }
+
+        Action::BeginSplitDrag(target) => {
+            state.drag_split = Some(target);
+            vec![]
+        }
+
+        Action::SplitDragMove(pct) => match state.drag_split {
+            Some(SplitDrag::ExplorerWidth) => {
+                if let Some(ws) = &mut state.workspace {
+                    ws.explorer_pct = clamp_pct(i64::from(pct), EXPLORER_PCT_RANGE);
+                }
+                vec![]
+            }
+            Some(SplitDrag::EditorHeight) => {
+                if let Some(ws) = &mut state.workspace {
+                    ws.editor_pct = clamp_pct(i64::from(pct), EDITOR_PCT_RANGE);
+                }
+                vec![]
+            }
+            None => vec![],
+        },
+
+        Action::EndSplitDrag => {
+            state.drag_split = None;
             vec![]
         }
 
@@ -2805,6 +2851,49 @@ mod tests {
             vec![],
             vec![],
         )
+    }
+
+    #[test]
+    fn resize_explorer_and_editor_pct_clamp() {
+        let mut state = test_state();
+        state.workspace = Some(WorkspaceState::new("local", QueryLanguage::Sql));
+
+        update(&mut state, Action::ResizeExplorer(100));
+        let ws = state.workspace.as_ref().unwrap();
+        assert_eq!(ws.explorer_pct, EXPLORER_PCT_RANGE.1);
+
+        update(&mut state, Action::ResizeExplorer(-100));
+        let ws = state.workspace.as_ref().unwrap();
+        assert_eq!(ws.explorer_pct, EXPLORER_PCT_RANGE.0);
+
+        update(&mut state, Action::ResizeEditor(-100));
+        let ws = state.workspace.as_ref().unwrap();
+        assert_eq!(ws.editor_pct, EDITOR_PCT_RANGE.0);
+    }
+
+    #[test]
+    fn split_drag_follows_active_target() {
+        let mut state = test_state();
+        state.workspace = Some(WorkspaceState::new("local", QueryLanguage::Sql));
+
+        // Drag moves without an active drag target are ignored.
+        update(&mut state, Action::SplitDragMove(30));
+        let ws = state.workspace.as_ref().unwrap();
+        assert_eq!(ws.explorer_pct, 15);
+
+        update(&mut state, Action::BeginSplitDrag(SplitDrag::ExplorerWidth));
+        update(&mut state, Action::SplitDragMove(42));
+        let ws = state.workspace.as_ref().unwrap();
+        assert_eq!(ws.explorer_pct, 42);
+        assert_eq!(ws.editor_pct, 40);
+
+        // Ending the drag clears the target and further moves do nothing.
+        update(&mut state, Action::EndSplitDrag);
+        assert!(state.drag_split.is_none());
+        update(&mut state, Action::SplitDragMove(10));
+        let ws = state.workspace.as_ref().unwrap();
+        assert_eq!(ws.explorer_pct, 42);
+        assert_eq!(ws.editor_pct, 40);
     }
 
     #[test]
