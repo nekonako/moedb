@@ -54,6 +54,24 @@ fn map_dialog(dialog: &Dialog, key: KeyEvent, ctrl: bool) -> Vec<Action> {
             _ => vec![],
         },
 
+        Dialog::ProjectForm { .. } => match key.code {
+            KeyCode::Esc => vec![Action::CloseDialog],
+            KeyCode::Enter => vec![Action::FormSubmit],
+            KeyCode::Backspace => vec![Action::FormBackspace],
+            KeyCode::Char(c) if !ctrl => vec![Action::FormChar(c)],
+            _ => vec![],
+        },
+
+        Dialog::DeleteProjectConfirm { .. } => match key.code {
+            KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+                vec![Action::ConfirmDeleteProject]
+            }
+            KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc | KeyCode::Char('q') => {
+                vec![Action::CloseDialog]
+            }
+            _ => vec![],
+        },
+
         Dialog::DeleteConfirm { .. } => match key.code {
             KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
                 vec![Action::ConfirmDeleteConnection]
@@ -154,7 +172,7 @@ fn map_dialog(dialog: &Dialog, key: KeyEvent, ctrl: bool) -> Vec<Action> {
 fn map_connections(state: &State, key: KeyEvent, ctrl: bool) -> Vec<Action> {
     if state.pending_g {
         return match key.code {
-            KeyCode::Char('g') => vec![Action::ConnectionJumpTop],
+            KeyCode::Char('g') => vec![Action::TreeJumpTop],
             _ => vec![Action::ClearPendingG],
         };
     }
@@ -164,16 +182,22 @@ fn map_connections(state: &State, key: KeyEvent, ctrl: bool) -> Vec<Action> {
         KeyCode::Char('?') => vec![Action::ToggleHelp],
         KeyCode::Char(':') => vec![Action::OpenCommandPalette],
         KeyCode::Esc => vec![Action::ClearNotice],
-        KeyCode::Up | KeyCode::Char('k') => vec![Action::ConnectionMove(-1)],
-        KeyCode::Down | KeyCode::Char('j') => vec![Action::ConnectionMove(1)],
-        KeyCode::Home => vec![Action::ConnectionJumpTop],
-        KeyCode::End | KeyCode::Char('G') => vec![Action::ConnectionJumpBottom],
+        KeyCode::Up | KeyCode::Char('k') => vec![Action::TreeMove(-1)],
+        KeyCode::Down | KeyCode::Char('j') => vec![Action::TreeMove(1)],
+        KeyCode::Home => vec![Action::TreeJumpTop],
+        KeyCode::End | KeyCode::Char('G') => vec![Action::TreeJumpBottom],
         KeyCode::Char('g') if !ctrl => vec![Action::SetPendingG],
-        KeyCode::Enter => vec![Action::ConnectSelected],
+        // Enter: fold-toggle on a project row, connect on a connection row.
+        KeyCode::Enter => vec![Action::TreeActivate],
+        KeyCode::Char(' ') | KeyCode::Tab => vec![Action::TreeToggle],
+        // 'a'/'n': new connection in the selected project.
         KeyCode::Char('a') | KeyCode::Char('n') => vec![Action::OpenNewConnection],
+        // 'p': new project.
+        KeyCode::Char('p') => vec![Action::OpenNewProject],
         KeyCode::Char('u') => vec![Action::OpenUrlImport],
-        KeyCode::Char('e') => vec![Action::OpenEditConnection],
-        KeyCode::Char('d') | KeyCode::Delete => vec![Action::OpenDeleteConnection],
+        // Context-sensitive (see Action::TreeEdit / TreeDelete).
+        KeyCode::Char('e') => vec![Action::TreeEdit],
+        KeyCode::Char('d') | KeyCode::Delete => vec![Action::TreeDelete],
         _ => vec![],
     }
 }

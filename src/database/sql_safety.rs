@@ -260,3 +260,144 @@ mod tests {
         assert!(classify_destructive("UPDATE logs SET msg = 'WHERE id=1';").is_some());
     }
 }
+
+/// Read-only classification for the mongo-shell dialect.
+///
+/// Fail-closed: every statement must parse as a known read (`show …`,
+/// `db`, `db.stats()`, `db.<coll>.<read-method>(…)`); anything else —
+/// including unknown methods and garbage — counts as a write.
+pub fn mongo_command_is_read(input: &str) -> bool {
+    const READ_METHODS: &[&str] = &[
+        "find",
+        "findone",
+        "count",
+        "countdocuments",
+        "aggregate",
+        "distinct",
+        "listindexes",
+        "getplan",
+        "explain",
+        "stats",
+        "estimateddocumentcount",
+        "size",
+        "validate",
+        "collstats",
+        "dbstats",
+        "currentop",
+        "serverstatus",
+        "buildinfo",
+        "listcollections",
+        "hello",
+        "ping",
+    ];
+
+    // Cursor chains that may follow a read method.
+    const CHAIN_METHODS: &[&str] = &["limit", "skip", "sort", "toArray", "pretty"];
+
+    let mut saw_stmt = false;
+    for raw in input.split(';') {
+        let stmt = raw.trim();
+        if stmt.is_empty() {
+            continue;
+        }
+        saw_stmt = true;
+        let low = stmt.to_lowercase();
+        if low.starts_with("show ") {
+            continue;
+        }
+        if low == "db" || low == "db.stats()" {
+            continue;
+        }
+        let Some(rest) = low.strip_prefix("db.") else {
+            return false;
+        };
+        // `db.<coll>.<method>(…).chain(…)` — mask quoted strings first so a
+        // dot inside a filter (find({"a.b": 1})) doesn't fake a new segment,
+        // then every segment after the collection must be a known read or a
+        // cursor-chain method.
+        let masked = mask_quoted(rest);
+        let mut segs = masked.split('.');
+        let _coll = segs.next();
+        let mut saw_method = false;
+        for seg in segs {
+            let name = seg.split('(').next().unwrap_or("");
+            if !READ_METHODS.contains(&name) && !CHAIN_METHODS.contains(&name) {
+                return false;
+            }
+            saw_method = true;
+        }
+        if !saw_method {
+            return false;
+        }
+    }
+    saw_stmt
+}
+
+/// Replace the insides of '…' and "…" with a placeholder so dots and method
+/// names inside string literals can't confuse a dot-splitting scanner.
+fn mask_quoted(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut quote: Option<char> = None;
+    for c in s.chars() {
+        match quote {
+            None => {
+                if c == '\'' || c == '"' {
+                    quote = Some(c);
+                    out.push(c);
+                } else {
+                    out.push(c);
+                }
+            }
+            Some(q) => {
+                if c == q {
+                    quote = None;
+                    out.push(c);
+                } else {
+                    out.push('x');
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod mongo_tests {
+    use super::mongo_command_is_read;
+
+    #[test]
+    fn reads_are_allowed() {
+        for ok in [
+            "show collections",
+            "show dbs",
+            "db",
+            "db.stats()",
+            "db.users.find()",
+            "db.users.find({age: {$gt: 21}}).limit(10)",
+            "db.users.findOne({name: 'ana'})",
+            "db.users.countDocuments({})",
+            "db.users.aggregate([{$match: {}}])",
+            "db.users.distinct('city')",
+            "db.users.listIndexes()",
+            "db.stats(); show collections",
+        ] {
+            assert!(mongo_command_is_read(ok), "should be read: {ok}");
+        }
+    }
+
+    #[test]
+    fn writes_and_junk_are_blocked() {
+        for bad in [
+            "db.users.insertOne({a: 1})",
+            "db.users.updateMany({}, {$set: {a: 1}})",
+            "db.users.deleteMany({})",
+            "db.users.drop()",
+            "garbage",
+            "use otherdb",
+            "",
+            ";  ;  ",
+        ] {
+            assert!(!mongo_command_is_read(bad), "should be blocked: {bad}");
+        }
+    }
+}

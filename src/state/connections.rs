@@ -1,5 +1,6 @@
 use crate::config::{
-    Config, ConnectionConfig, DatabaseConfig, PgParams, RedisParams, parse_postgres_url,
+    Config, ConnectionConfig, DatabaseConfig, MongoParams, PgParams, Project, RedisParams,
+    parse_mongo_url, parse_postgres_url,
 };
 
 pub const FORM_FIELDS: [&str; 6] = ["Name", "Host", "Port", "Database", "Username", "Password"];
@@ -10,6 +11,7 @@ pub enum FormDriver {
     #[default]
     Postgres,
     Redis,
+    Mongo,
 }
 
 impl FormDriver {
@@ -17,14 +19,19 @@ impl FormDriver {
         match self {
             Self::Postgres => "PostgreSQL",
             Self::Redis => "Redis",
+            Self::Mongo => "MongoDB",
         }
     }
 
     /// Cycles through the drivers, wrapping around.
     pub fn cycle(self, delta: isize) -> Self {
-        let drivers = [Self::Postgres, Self::Redis];
-        let idx = usize::from(self == Self::Redis);
-        drivers[((idx as isize + delta).rem_euclid(2)) as usize]
+        let drivers = [Self::Postgres, Self::Redis, Self::Mongo];
+        let idx = match self {
+            Self::Postgres => 0,
+            Self::Redis => 1,
+            Self::Mongo => 2,
+        };
+        drivers[((idx as isize + delta).rem_euclid(3)) as usize]
     }
 }
 
@@ -75,6 +82,14 @@ impl ConnectionFormState {
                 String::new(),
                 p.password.clone(),
             ),
+            DatabaseConfig::Mongo(p) => (
+                FormDriver::Mongo,
+                p.host.clone(),
+                p.port.to_string(),
+                p.db.clone(),
+                p.username.clone(),
+                p.password.clone(),
+            ),
         };
         Self {
             editing_index: Some(index),
@@ -86,15 +101,37 @@ impl ConnectionFormState {
     }
 
     pub fn apply_url(&mut self, url: &str) -> Result<(), String> {
-        let p = parse_postgres_url(url)?;
-        if self.fields[0].trim().is_empty() {
-            self.fields[0] = format!("{}/{}", p.host, p.db_name);
+        match self.driver {
+            FormDriver::Postgres => {
+                let p = parse_postgres_url(url)?;
+                if self.fields[0].trim().is_empty() {
+                    self.fields[0] = format!("{}/{}", p.host, p.db_name);
+                }
+                self.fields[1] = p.host;
+                self.fields[2] = p.port.to_string();
+                self.fields[3] = p.db_name;
+                self.fields[4] = p.username;
+                self.fields[5] = p.password;
+            }
+            FormDriver::Mongo => {
+                let m = parse_mongo_url(url)?;
+                if self.fields[0].trim().is_empty() {
+                    self.fields[0] = format!("{}/{}", m.host, m.db);
+                }
+                self.fields[1] = m.host;
+                self.fields[2] = m.port.to_string();
+                self.fields[3] = m.db;
+                self.fields[4] = m.username;
+                self.fields[5] = m.password;
+                // No auth-db field in the form; empty = driver default.
+            }
+            FormDriver::Redis => {
+                // Redis URLs (redis://…) don't map onto the host/port/db
+                // fields cleanly; paste the pieces into the fields instead.
+                self.error = Some("paste host/port/db into the fields for redis".to_string());
+                return Err("redis URL pasting is not supported".to_string());
+            }
         }
-        self.fields[1] = p.host;
-        self.fields[2] = p.port.to_string();
-        self.fields[3] = p.db_name;
-        self.fields[4] = p.username;
-        self.fields[5] = p.password;
         self.error = None;
         Ok(())
     }
@@ -112,16 +149,24 @@ impl ConnectionFormState {
         self.driver = self.driver.cycle(delta);
         match self.driver {
             FormDriver::Postgres => {
-                if self.fields[2] == "6379" {
+                if self.fields[2] == "6379" || self.fields[2] == "27017" {
                     self.fields[2] = "5432".into();
                 }
             }
             FormDriver::Redis => {
-                if self.fields[2] == "5432" {
+                if self.fields[2] == "5432" || self.fields[2] == "27017" {
                     self.fields[2] = "6379".into();
                 }
                 if self.fields[3].parse::<u16>().is_err() {
                     self.fields[3] = "0".into();
+                }
+            }
+            FormDriver::Mongo => {
+                if self.fields[2] == "5432" || self.fields[2] == "6379" {
+                    self.fields[2] = "27017".into();
+                }
+                if self.fields[3] == "0" || self.fields[3].is_empty() {
+                    self.fields[3] = "test".into();
                 }
             }
         }
@@ -213,53 +258,219 @@ impl ConnectionFormState {
                     locked_mode: None,
                 })
             }
+            FormDriver::Mongo => {
+                // Username is optional here (local/unauthenticated servers).
+                Ok(ConnectionConfig {
+                    name: name.to_string(),
+                    database: DatabaseConfig::Mongo(MongoParams {
+                        host: host.to_string(),
+                        port,
+                        db: db_field.to_string(),
+                        username: username.to_string(),
+                        password,
+                        // No auth-db field in the form; empty = driver default.
+                        auth_db: String::new(),
+                    }),
+                    default_mode: None,
+                    locked_mode: None,
+                })
+            }
         }
     }
 }
 
+/// One visible row of the project tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TreeRow {
+    /// A project node; its connections appear below when expanded.
+    Project(usize),
+    /// A connection nested under `project`.
+    Conn {
+        project: usize,
+        conn: usize,
+    },
+}
+
 pub struct ConnectionsState {
+    /// Connections of the target project (`open_project`) — kept in sync
+    /// with the tree selection so the existing form/CRUD machinery works.
     pub items: Vec<ConnectionConfig>,
+    /// Index into `items` of the selected connection row.
     pub selected: usize,
     pub connecting: Option<String>,
+    /// All saved projects — the canonical source of truth for persistence.
+    pub projects: Vec<Project>,
+    /// Collapse flags, parallel to `projects` (true = expanded).
+    pub expanded: Vec<bool>,
+    /// Flat index into [`ConnectionsState::visible_rows`].
+    pub tree_selected: usize,
+    /// Index into `projects` targeted by connection CRUD (mirrors `items`).
+    pub open_project: Option<usize>,
 }
 
 impl ConnectionsState {
     pub fn new(config: &Config) -> Self {
-        Self {
-            items: config.connections.clone(),
+        let mut s = Self {
+            items: Vec::new(),
             selected: 0,
             connecting: None,
+            projects: config.projects.clone(),
+            expanded: vec![true; config.projects.len()],
+            tree_selected: 0,
+            open_project: None,
+        };
+        s.sync_target();
+        s
+    }
+
+    /// The flat list of rows currently visible in the tree.
+    pub fn visible_rows(&self) -> Vec<TreeRow> {
+        let mut rows = Vec::new();
+        for (p, proj) in self.projects.iter().enumerate() {
+            rows.push(TreeRow::Project(p));
+            if self.expanded.get(p).copied().unwrap_or(true) {
+                for c in 0..proj.connections.len() {
+                    rows.push(TreeRow::Conn {
+                        project: p,
+                        conn: c,
+                    });
+                }
+            }
         }
+        rows
     }
 
-    pub fn selected_config(&self) -> Option<&ConnectionConfig> {
-        self.items.get(self.selected)
+    pub fn selected_row(&self) -> Option<TreeRow> {
+        self.visible_rows().get(self.tree_selected).copied()
     }
 
+    /// Row index of the connection at (`project`, `conn`), if visible.
+    pub fn row_of(&self, project: usize, conn: usize) -> Option<usize> {
+        self.visible_rows()
+            .iter()
+            .position(|r| *r == TreeRow::Conn { project, conn })
+    }
+
+    /// Move the tree cursor (clamped, no wrap) and re-sync the target project.
     pub fn move_selection(&mut self, delta: isize) {
-        if self.items.is_empty() {
+        let len = self.visible_rows().len();
+        if len == 0 {
             return;
         }
-        let len = self.items.len() as isize;
-        self.selected = ((self.selected as isize + delta).rem_euclid(len)) as usize;
+        let next = (self.tree_selected as isize + delta).clamp(0, len as isize - 1) as usize;
+        self.tree_selected = next;
+        self.sync_target();
     }
 
-    pub fn upsert(&mut self, editing_index: Option<usize>, cfg: ConnectionConfig) {
-        match editing_index {
-            Some(i) if i < self.items.len() => {
-                self.items[i] = cfg;
-                self.selected = i;
+    pub fn jump_top(&mut self) {
+        self.tree_selected = 0;
+        self.sync_target();
+    }
+
+    pub fn jump_bottom(&mut self) {
+        let len = self.visible_rows().len();
+        if len > 0 {
+            self.tree_selected = len - 1;
+        }
+        self.sync_target();
+    }
+
+    /// Toggle the fold state of the selected project — or of the project a
+    /// selected connection belongs to.
+    pub fn toggle_selected(&mut self) {
+        if let Some(TreeRow::Project(p)) = self.selected_row() {
+            if let Some(e) = self.expanded.get_mut(p) {
+                *e = !*e;
             }
-            _ => {
-                self.items.push(cfg);
-                self.selected = self.items.len() - 1;
+        } else if let Some(TreeRow::Conn { project, .. }) = self.selected_row() {
+            if let Some(e) = self.expanded.get_mut(project) {
+                *e = !*e;
             }
         }
+    }
+
+    /// Select project `index` (expand + cursor + sync). Convenience for tests
+    /// and programmatic jumps.
+    #[allow(dead_code)]
+    pub fn open_project_at(&mut self, index: usize) {
+        if index >= self.projects.len() {
+            return;
+        }
+        if let Some(e) = self.expanded.get_mut(index) {
+            *e = true;
+        }
+        let rows = self.visible_rows();
+        if let Some(pos) = rows.iter().position(|r| *r == TreeRow::Project(index)) {
+            self.tree_selected = pos;
+        }
+        self.sync_target();
+    }
+
+    /// Re-derive `open_project` / `items` / `selected` from the tree cursor.
+    pub fn sync_target(&mut self) {
+        match self.selected_row() {
+            Some(TreeRow::Project(p)) => {
+                self.open_project = Some(p);
+                self.items = self.projects[p].connections.clone();
+                self.selected = 0;
+            }
+            Some(TreeRow::Conn { project, conn }) => {
+                self.open_project = Some(project);
+                self.items = self.projects[project].connections.clone();
+                self.selected = conn;
+            }
+            None => {
+                self.open_project = None;
+                self.items = Vec::new();
+                self.selected = 0;
+            }
+        }
+    }
+
+    /// After `projects` changes (CRUD, config reload): fix `expanded`'s
+    /// length, clamp the cursor, and re-sync the target.
+    pub fn clamp_tree(&mut self) {
+        self.expanded.resize(self.projects.len(), true);
+        let len = self.visible_rows().len();
+        if len == 0 {
+            self.tree_selected = 0;
+        } else if self.tree_selected >= len {
+            self.tree_selected = len - 1;
+        }
+        self.sync_target();
+    }
+
+    /// Move the tree cursor to the named connection's row, expanding its
+    /// project. Returns false when no such connection exists.
+    pub fn move_to_connection(&mut self, name: &str) -> bool {
+        for (pi, p) in self.projects.iter().enumerate() {
+            if let Some(ci) = p.connections.iter().position(|c| c.name == name) {
+                if let Some(e) = self.expanded.get_mut(pi) {
+                    *e = true;
+                }
+                if let Some(row) = self.row_of(pi, ci) {
+                    self.tree_selected = row;
+                    self.sync_target();
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Find a saved connection by name across all projects (e.g. for
+    /// locked-mode lookups and palette connects).
+    pub fn find_config(&self, name: &str) -> Option<&ConnectionConfig> {
+        self.projects
+            .iter()
+            .flat_map(|p| p.connections.iter())
+            .find(|c| c.name == name)
     }
 
     pub fn to_config(&self) -> Config {
         Config {
-            connections: self.items.clone(),
+            projects: self.projects.clone(),
+            connections: Vec::new(),
         }
     }
 }

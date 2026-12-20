@@ -1,4 +1,4 @@
-use crate::config::ConnectionConfig;
+use crate::config::Config;
 use crate::database::{DbCapabilities, Node, QueryLanguage, QueryResult, ResultView};
 use crate::state::Focus;
 
@@ -57,12 +57,26 @@ pub enum Action {
     SetMode(crate::mode::DbMode),
     ConfirmModeSwitch,
 
-    // Connections screen & CRUD dialogs
-    ConnectionMove(isize),
-    ConnectionJumpTop,
-    ConnectionJumpBottom,
+    // Project tree screen
+    TreeMove(isize),
+    TreeJumpTop,
+    TreeJumpBottom,
+    /// Enter: connect when on a connection row, fold-toggle on a project row.
+    TreeActivate,
+    /// Space/Tab: fold a project (or the project of a selected connection).
+    TreeToggle,
+    /// 'e': context-sensitive — rename project or edit connection row.
+    TreeEdit,
+    /// 'd'/Delete: context-sensitive — delete project or connection row.
+    TreeDelete,
+
+    // Project CRUD dialogs
+    OpenNewProject,
+    ConfirmDeleteProject,
+
+    // Connection CRUD dialogs
     ConnectSelected,
-    ConnectIndex(usize),
+    ConnectByName { name: String },
     Connected {
         name: String,
         language: QueryLanguage,
@@ -73,8 +87,6 @@ pub enum Action {
         error: String,
     },
     OpenNewConnection,
-    OpenEditConnection,
-    OpenDeleteConnection,
     ConfirmDeleteConnection,
     FormFieldMove(isize),
     FormCycleDriver(isize),
@@ -87,7 +99,7 @@ pub enum Action {
     UrlImportBackspace,
     UrlImportSubmit,
     ConfigSaved {
-        items: Vec<ConnectionConfig>,
+        config: Config,
         message: String,
     },
     ConfigSaveFailed {

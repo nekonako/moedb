@@ -10,9 +10,7 @@ pub enum PaletteTarget {
     SwitchTab {
         index: usize,
     },
-    Connect {
-        index: usize,
-    },
+    Connect { name: String },
     OpenSavedQuery {
         name: String,
         sql: String,

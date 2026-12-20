@@ -24,6 +24,26 @@ pub fn render(frame: &mut Frame, state: &State) {
             render_url_import(frame, area, url, error.as_deref())
         }
         Dialog::DeleteConfirm { name, .. } => render_delete_confirm(frame, area, name),
+        Dialog::ProjectForm {
+            name,
+            error,
+            editing,
+            ..
+        } => render_project_form(
+            frame, area, name, error.as_deref(), editing.map(|_| "Rename Project").unwrap_or("New Project"),
+        ),
+        Dialog::DeleteProjectConfirm {
+            name,
+            index,
+            ..
+        } => render_delete_project_confirm(
+            frame,
+            area,
+            name,
+            state.connections.projects.get(*index)
+                .map(|p| p.connections.len())
+                .unwrap_or(0),
+        ),
         Dialog::Help => render_help(frame, area, state),
         Dialog::CommandPalette(pal) => render_palette(frame, area, pal),
         Dialog::Inspect {
@@ -295,6 +315,77 @@ fn render_delete_confirm(frame: &mut Frame, area: Rect, name: &str) {
             ),
             Span::styled(" from config.toml?", Style::default().fg(FG)),
         ]),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled(
+                "  y / Enter",
+                Style::default().fg(ERROR).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(" delete    ", Style::default().fg(MUTED)),
+            Span::styled(
+                "n / Esc",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(" cancel", Style::default().fg(MUTED)),
+        ]),
+    ];
+    frame.render_widget(Paragraph::new(text), inner);
+}
+
+fn render_project_form(frame: &mut Frame, area: Rect, name: &str, error: Option<&str>, title: &str) {
+    let modal = centered_fixed(58, 9, area);
+    let inner = clear_modal(frame, modal, title, ACCENT);
+    let mut lines = vec![
+        Line::from(Span::styled(
+            "  Project name (group connections by project):",
+            Style::default().fg(MUTED),
+        )),
+        Line::from(""),
+        Line::from(Span::styled(
+            format!("  {name}█ "),
+            Style::default().fg(ACCENT),
+        )),
+        Line::from(""),
+    ];
+    if let Some(err) = error {
+        lines.push(Line::from(Span::styled(
+            format!("  ✗ {err}"),
+            Style::default().fg(ERROR),
+        )));
+    } else {
+        lines.push(Line::from(Span::styled(
+            "  Enter save · Esc cancel",
+            Style::default().fg(MUTED),
+        )));
+    }
+    frame.render_widget(Paragraph::new(lines), inner);
+}
+
+fn render_delete_project_confirm(frame: &mut Frame, area: Rect, name: &str, conn_count: usize) {
+    let modal = centered_fixed(56, 8, area);
+    let inner = clear_modal(frame, modal, "Delete Project", ERROR);
+    let conns = if conn_count == 0 {
+        "it has no connections".to_string()
+    } else {
+        format!(
+            "it holds {conn_count} connection{} — they will be deleted too",
+            if conn_count == 1 { "" } else { "s" }
+        )
+    };
+    let text = vec![
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("  Delete ", Style::default().fg(FG)),
+            Span::styled(
+                name,
+                Style::default().fg(ERROR).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(" from config.toml?", Style::default().fg(FG)),
+        ]),
+        Line::from(Span::styled(
+            format!("  Note: {conns}."),
+            Style::default().fg(MUTED),
+        )),
         Line::from(""),
         Line::from(vec![
             Span::styled(
@@ -605,6 +696,10 @@ fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>> {
             "Cycle between open connections (switch instantly)",
         ),
         kv("C / q / Ctrl+C", "Disconnect active DB / quit dbx"),
+        Line::from(""),
+        section("PROJECTS"),
+        kv("j/k  Enter  Bksp", "Navigate / open project / back to project list"),
+        kv("a / e / d", "Create / rename / delete project"),
         Line::from(""),
         section("CONNECTIONS"),
         kv(

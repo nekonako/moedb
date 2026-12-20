@@ -67,6 +67,16 @@ pub enum Dialog {
         name: String,
         index: usize,
     },
+    /// Create/rename a project (single-line name input).
+    ProjectForm {
+        name: String,
+        error: Option<String>,
+        editing: Option<usize>,
+    },
+    DeleteProjectConfirm {
+        name: String,
+        index: usize,
+    },
     Help,
     CommandPalette(PaletteState),
     Inspect {

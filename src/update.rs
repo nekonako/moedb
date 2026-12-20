@@ -279,7 +279,7 @@ pub(super) fn build_palette_items(state: &State) -> Vec<PaletteItem> {
         });
         items.push(PaletteItem {
             category: "ACTION",
-            label: "Open Connections Manager (add parallel DB)".into(),
+            label: "Open Project Manager (projects & connections)".into(),
             detail: "M".into(),
             target: PaletteTarget::OpenConnectionsScreen,
         });
@@ -324,25 +324,29 @@ pub(super) fn build_palette_items(state: &State) -> Vec<PaletteItem> {
     }
 
     // Connections — already-open ones switch instantly instead of reconnecting.
-    for (i, conn) in state.connections.items.iter().enumerate() {
-        let open = state
-            .workspace
-            .as_ref()
-            .is_some_and(|ws| ws.open_connections.contains(&conn.name));
-        items.push(PaletteItem {
-            category: "CONN",
-            label: if open {
-                format!("Switch to {}", conn.name)
-            } else {
-                conn.name.clone()
-            },
-            detail: if open {
-                "connected — switch instantly".into()
-            } else {
-                conn.database.endpoint()
-            },
-            target: PaletteTarget::Connect { index: i },
-        });
+    for proj in &state.connections.projects {
+        for conn in &proj.connections {
+            let open = state
+                .workspace
+                .as_ref()
+                .is_some_and(|ws| ws.open_connections.contains(&conn.name));
+            items.push(PaletteItem {
+                category: "CONN",
+                label: if open {
+                    format!("Switch to {}", conn.name)
+                } else {
+                    format!("{}/{}", proj.name, conn.name)
+                },
+                detail: if open {
+                    "connected — switch instantly".into()
+                } else {
+                    conn.database.endpoint()
+                },
+                target: PaletteTarget::Connect {
+                    name: conn.name.clone(),
+                },
+            });
+        }
     }
 
     // Recent history (newest first, up to 25)
@@ -405,7 +409,9 @@ pub(super) fn execute_palette_target(state: &mut State, target: PaletteTarget) -
             vec![]
         }
         PaletteTarget::SwitchTab { index } => update(state, Action::SwitchTab(index)),
-        PaletteTarget::Connect { index } => update(state, Action::ConnectIndex(index)),
+        PaletteTarget::Connect { name } => {
+            update(state, Action::ConnectByName { name })
+        }
         PaletteTarget::OpenSavedQuery { name, sql } => {
             if let Some(ws) = &mut state.workspace {
                 let conn = ws.connection_name.clone();

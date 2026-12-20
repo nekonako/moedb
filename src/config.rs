@@ -7,8 +7,34 @@ use std::{
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Config {
+    /// Projects group saved connections. This is the canonical layout.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<Project>,
+    /// Legacy flat connection list (pre-projects configs). Read for
+    /// migration only; never written back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub connections: Vec<ConnectionConfig>,
+}
+
+/// A named group of database connections (created via the Projects screen).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Project {
+    pub name: String,
     #[serde(default)]
     pub connections: Vec<ConnectionConfig>,
+}
+
+impl Config {
+    /// Move legacy top-level connections into a "Default" project so old
+    /// configs keep working after the projects feature landed.
+    pub fn migrate_legacy(&mut self) {
+        if !self.connections.is_empty() && self.projects.is_empty() {
+            self.projects.push(Project {
+                name: "Default".to_string(),
+                connections: std::mem::take(&mut self.connections),
+            });
+        }
+    }
 }
 
 use crate::mode::DbMode;
@@ -45,24 +71,31 @@ pub struct RedisParams {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MongoParams {
+    pub host: String,
+    pub port: u16,
+    pub db: String,
+    pub username: String,
+    pub password: String,
+    /// Authentication database; empty = driver default (the connected db).
+    pub auth_db: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "driver", rename_all = "kebab-case")]
 pub enum DatabaseConfig {
     Postgres(PgParams),
     Redis(RedisParams),
+    Mongo(MongoParams),
 }
 
 impl DatabaseConfig {
-    pub fn driver_name(&self) -> &'static str {
-        match self {
-            Self::Postgres(_) => "PostgreSQL",
-            Self::Redis(_) => "Redis",
-        }
-    }
-
     pub fn driver_key(&self) -> &'static str {
         match self {
             Self::Postgres(_) => "postgres",
             Self::Redis(_) => "redis",
+            Self::Mongo(_) => "mongodb",
         }
     }
 
@@ -70,8 +103,88 @@ impl DatabaseConfig {
         match self {
             Self::Postgres(p) => format!("{}:{}/{}", p.host, p.port, p.db_name),
             Self::Redis(p) => format!("{}:{}/{}", p.host, p.port, p.db),
+            Self::Mongo(p) => format!("{}:{}/{}", p.host, p.port, p.db),
         }
     }
+}
+
+/// Parse a MongoDB URI (`mongodb://` or `mongodb+srv://`) into params.
+///
+/// Accepts `mongodb://[user:pass@]host[:port]/db[?authSource=<db>]`.
+/// Port defaults to 27017, db to `test`, and an omitted/empty `authSource`
+/// stays empty so the driver picks its own default.
+pub fn parse_mongo_url(raw: &str) -> Result<MongoParams, String> {
+    let rest = raw
+        .strip_prefix("mongodb://")
+        .or_else(|| raw.strip_prefix("mongodb+srv://"))
+        .ok_or_else(|| "expected a mongodb:// or mongodb+srv:// URI".to_string())?;
+    let (rest, query) = match rest.find('?') {
+        Some(i) => (&rest[..i], &rest[i + 1..]),
+        None => (rest, ""),
+    };
+    let (userinfo, hostpart) = match rest.find('@') {
+        Some(i) => (&rest[..i], &rest[i + 1..]),
+        None => ("", rest),
+    };
+    let (username, password) = match userinfo.find(':') {
+        Some(i) => (
+            decode_percent(&userinfo[..i]),
+            decode_percent(&userinfo[i + 1..]),
+        ),
+        None => (decode_percent(userinfo), String::new()),
+    };
+    let (hostport, db) = match hostpart.find('/') {
+        Some(i) => (&hostpart[..i], Some(&hostpart[i + 1..])),
+        None => (hostpart, None),
+    };
+    let (host, port) = match hostport.rfind(':') {
+        Some(i) => (
+            hostpart[..i].to_string(),
+            hostpart[i + 1..]
+                .parse::<u16>()
+                .map_err(|_| format!("invalid port '{}' in URI", &hostpart[i + 1..]))?,
+        ),
+        None => (hostport.to_string(), 27017),
+    };
+    let mut auth_db = String::new();
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=')
+            && k.eq_ignore_ascii_case("authsource")
+        {
+            auth_db = decode_percent(v);
+        }
+    }
+    let db = db
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .unwrap_or("test")
+        .to_string();
+    Ok(MongoParams {
+        host,
+        port,
+        db,
+        username,
+        password,
+        auth_db,
+    })
+}
+
+fn decode_percent(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(byte) = u8::from_str_radix(&input[i + 1..i + 3], 16) {
+                out.push(byte);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Parse a PostgreSQL URI (`postgres://` or `postgresql://`) into `PgParams`.
@@ -197,7 +310,10 @@ pub fn load(path: &Path) -> Result<Config> {
     }
     let content = fs::read_to_string(path)
         .with_context(|| format!("Failed to read config: {}", path.display()))?;
-    toml::from_str(&content).with_context(|| format!("Failed to parse config: {}", path.display()))
+    let mut config: Config =
+        toml::from_str(&content).with_context(|| format!("Failed to parse config: {}", path.display()))?;
+    config.migrate_legacy();
+    Ok(config)
 }
 
 pub fn save(config: &Config, path: &Path) -> Result<()> {

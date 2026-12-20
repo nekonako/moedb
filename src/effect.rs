@@ -154,10 +154,7 @@ pub fn spawn(
                 message,
             } => {
                 let action = match config::save(&config, &path) {
-                    Ok(()) => Action::ConfigSaved {
-                        items: config.connections,
-                        message,
-                    },
+                    Ok(()) => Action::ConfigSaved { config, message },
                     Err(e) => Action::ConfigSaveFailed {
                         error: e.to_string(),
                     },

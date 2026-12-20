@@ -170,8 +170,8 @@ fn map_mouse(state: &State, mouse: MouseEvent) -> Vec<Action> {
 
     if state.screen == Screen::Connections {
         return match mouse.kind {
-            MouseEventKind::ScrollDown => vec![Action::ConnectionMove(1)],
-            MouseEventKind::ScrollUp => vec![Action::ConnectionMove(-1)],
+            MouseEventKind::ScrollDown => vec![Action::TreeMove(1)],
+            MouseEventKind::ScrollUp => vec![Action::TreeMove(-1)],
             _ => vec![],
         };
     }

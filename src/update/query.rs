@@ -62,15 +62,21 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                     .as_ref()
                     .map(|w| w.mode_for(&conn))
                     .unwrap_or(crate::mode::DbMode::ReadWrite);
-                let is_redis = state
+                let language = state
                     .workspace
                     .as_ref()
-                    .map(|w| w.language == crate::database::QueryLanguage::RedisCli)
-                    .unwrap_or(false);
-                let write = if is_redis {
-                    !sql_safety::redis_command_is_read(&sql_to_run)
-                } else {
-                    sql_safety::classify_write(&sql_to_run).is_some()
+                    .map(|w| w.language.clone())
+                    .unwrap_or(crate::database::QueryLanguage::Sql);
+                let write = match language {
+                    crate::database::QueryLanguage::RedisCli => {
+                        !sql_safety::redis_command_is_read(&sql_to_run)
+                    }
+                    crate::database::QueryLanguage::MongoShell => {
+                        !sql_safety::mongo_command_is_read(&sql_to_run)
+                    }
+                    crate::database::QueryLanguage::Sql => {
+                        sql_safety::classify_write(&sql_to_run).is_some()
+                    }
                 };
                 if mode == crate::mode::DbMode::ReadOnly && write {
                     state.set_notice(

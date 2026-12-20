@@ -259,6 +259,14 @@ fn preview_loaded_preserves_has_more_and_targets_original_tab() {
 #[test]
 fn connection_form_validates_and_saves() {
     let mut state = test_state();
+    state
+        .connections
+        .projects
+        .push(crate::config::Project {
+            name: "Default".into(),
+            connections: vec![],
+        });
+    state.connections.open_project_at(0);
     update(&mut state, Action::OpenNewConnection);
     update(&mut state, Action::FormSubmit);
     match state.dialog.as_ref().unwrap() {
@@ -585,21 +593,29 @@ fn connect_index_on_open_connection_switches_without_network() {
             caps: DbCapabilities::POSTGRES,
         },
     );
-    state.connections.items.push(ConnectionConfig {
-        name: "local".into(),
-        default_mode: None,
-        locked_mode: None,
-        database: DatabaseConfig::Postgres(PgParams {
-            host: "localhost".into(),
-            port: 5432,
-            db_name: "dbx".into(),
-            username: "neko".into(),
-            password: String::new(),
-        }),
+    state.connections.projects.push(crate::config::Project {
+        name: "Default".into(),
+        connections: vec![ConnectionConfig {
+            name: "local".into(),
+            default_mode: None,
+            locked_mode: None,
+            database: DatabaseConfig::Postgres(PgParams {
+                host: "localhost".into(),
+                port: 5432,
+                db_name: "dbx".into(),
+                username: "neko".into(),
+                password: String::new(),
+            }),
+        }],
     });
-    state.connections.selected = 0;
+    state.connections.clamp_tree();
     state.screen = Screen::Connections;
-    let effects = update(&mut state, Action::ConnectIndex(0));
+    let effects = update(
+        &mut state,
+        Action::ConnectByName {
+            name: "local".into(),
+        },
+    );
     assert!(
         !effects.iter().any(|e| matches!(e, Effect::Connect { .. })),
         "already-open connection must switch locally, not reconnect"
@@ -751,6 +767,14 @@ fn row_editing_and_fk_jump_gated_without_capability() {
 #[test]
 fn form_builds_redis_connection() {
     let mut state = test_state();
+    state
+        .connections
+        .projects
+        .push(crate::config::Project {
+            name: "Default".into(),
+            connections: vec![],
+        });
+    state.connections.open_project_at(0);
     update(&mut state, Action::OpenNewConnection);
     // Cycle to Redis: port 5432 -> 6379 and db "postgres" -> index "0".
     update(&mut state, Action::FormCycleDriver(1));
@@ -1031,4 +1055,192 @@ fn redis_read_only_guard_uses_command_whitelist() {
         "read-only Redis must not spawn a command effect"
     );
     assert!(notice_contains(&state, "Read-only"));
+}
+
+#[test]
+fn project_crud_flow() {
+    let mut state = test_state();
+
+    // Create a project through the dialog.
+    update(&mut state, Action::OpenNewProject);
+    assert!(matches!(state.dialog, Some(Dialog::ProjectForm { .. })));
+    for ch in "work".chars() {
+        update(&mut state, Action::FormChar(ch));
+    }
+    let effects = update(&mut state, Action::FormSubmit);
+    assert!(matches!(effects.first(), Some(Effect::SaveConfig { .. })));
+    assert_eq!(state.connections.projects.len(), 1);
+    // Simulate the save round-trip.
+    if let Some(Effect::SaveConfig { config, .. }) = effects.first() {
+        update(
+            &mut state,
+            Action::ConfigSaved {
+                config: config.clone(),
+                message: "ok".into(),
+            },
+        );
+    }
+
+    // Duplicate names are rejected.
+    update(&mut state, Action::OpenNewProject);
+    for ch in "work".chars() {
+        update(&mut state, Action::FormChar(ch));
+    }
+    let effects = update(&mut state, Action::FormSubmit);
+    assert!(effects.is_empty());
+    match &state.dialog {
+        Some(Dialog::ProjectForm { error, .. }) => assert!(error.is_some()),
+        _ => panic!("expected project form"),
+    }
+
+    // Select the project row, then add a connection inside it.
+    update(&mut state, Action::CloseDialog);
+    update(&mut state, Action::TreeActivate);
+    assert_eq!(state.screen, Screen::Connections);
+    assert_eq!(state.connections.open_project, Some(0));
+    update(&mut state, Action::OpenNewConnection);
+    for ch in "main".chars() {
+        update(&mut state, Action::FormChar(ch));
+    }
+    let effects = update(&mut state, Action::FormSubmit);
+    assert!(matches!(effects.first(), Some(Effect::SaveConfig { .. })));
+    assert_eq!(state.connections.items.len(), 1);
+    assert_eq!(state.connections.projects[0].connections.len(), 1);
+
+    // The cursor parked on the new connection row after the add; step up to
+    // the project row, then rename the open project ('e' on the project row).
+    update(&mut state, Action::TreeMove(-1));
+    assert!(matches!(
+        state.connections.selected_row(),
+        Some(crate::state::connections::TreeRow::Project(0))
+    ));
+    update(&mut state, Action::TreeEdit);
+    // ProjectForm has no cursor position: backspace pops from the end.
+    for _ in 0..4 {
+        update(&mut state, Action::FormBackspace);
+    }
+    for ch in "xork".chars() {
+        update(&mut state, Action::FormChar(ch));
+    }
+    update(&mut state, Action::FormSubmit);
+    assert_eq!(state.connections.projects[0].name, "xork");
+    assert_eq!(state.connections.open_project, Some(0));
+
+    // Deleting the open project drops its connections and stays on the tree.
+    update(&mut state, Action::TreeDelete);
+    let effects = update(&mut state, Action::ConfirmDeleteProject);
+    assert!(matches!(effects.first(), Some(Effect::SaveConfig { .. })));
+    assert_eq!(state.screen, Screen::Connections);
+    assert_eq!(state.connections.open_project, None);
+    assert!(state.connections.projects.is_empty());
+    assert!(state.connections.items.is_empty());
+}
+
+#[test]
+fn tree_toggle_collapses_and_hides_connections() {
+    let mut state = test_state();
+    let conn = |name: &str| ConnectionConfig {
+        name: name.into(),
+        default_mode: None,
+        locked_mode: None,
+        database: DatabaseConfig::Postgres(PgParams {
+            host: "localhost".into(),
+            port: 5432,
+            db_name: "dbx".into(),
+            username: "neko".into(),
+            password: String::new(),
+        }),
+    };
+    state.connections.projects.push(crate::config::Project {
+        name: "work".into(),
+        connections: vec![conn("a")],
+    });
+    state.connections.projects.push(crate::config::Project {
+        name: "home".into(),
+        connections: vec![conn("b")],
+    });
+    state.connections.clamp_tree();
+
+    // Default: both projects expanded → 2 project rows + 2 connection rows.
+    assert_eq!(state.connections.visible_rows().len(), 4);
+    assert_eq!(state.connections.open_project, Some(0));
+
+    // Step onto project 0's connection row, then fold its parent project.
+    update(&mut state, Action::TreeMove(1));
+    assert_eq!(
+        state.connections.selected_row(),
+        Some(crate::state::connections::TreeRow::Conn {
+            project: 0,
+            conn: 0
+        })
+    );
+    update(&mut state, Action::TreeToggle);
+    assert!(!state.connections.expanded[0]);
+    assert_eq!(state.connections.visible_rows().len(), 3);
+
+    // Moving down now crosses into project 1; the CRUD target follows.
+    update(&mut state, Action::TreeMove(1));
+    assert_eq!(state.connections.open_project, Some(1));
+    assert_eq!(state.connections.items.len(), 1);
+
+    // Jump to the top and re-expand project 0.
+    update(&mut state, Action::TreeJumpTop);
+    update(&mut state, Action::TreeToggle);
+    assert_eq!(state.connections.visible_rows().len(), 4);
+}
+
+#[test]
+fn legacy_config_migrates_to_default_project() {
+    let mut cfg = Config::default();
+    cfg.connections.push(ConnectionConfig {
+        name: "old".into(),
+        default_mode: None,
+        locked_mode: None,
+        database: DatabaseConfig::Postgres(PgParams {
+            host: "localhost".into(),
+            port: 5432,
+            db_name: "db".into(),
+            username: "u".into(),
+            password: String::new(),
+        }),
+    });
+    cfg.migrate_legacy();
+    assert_eq!(cfg.projects.len(), 1);
+    assert_eq!(cfg.projects[0].name, "Default");
+    assert_eq!(cfg.projects[0].connections.len(), 1);
+    assert!(cfg.connections.is_empty());
+}
+
+#[test]
+fn save_round_trip_keeps_projects_and_drops_legacy() {
+    let mut cfg = crate::config::Config::default();
+    cfg.projects.push(crate::config::Project {
+        name: "Default".into(),
+        connections: vec![ConnectionConfig {
+            name: "old".into(),
+            default_mode: None,
+            locked_mode: None,
+            database: DatabaseConfig::Postgres(PgParams {
+                host: "localhost".into(),
+                port: 5432,
+                db_name: "db".into(),
+                username: "u".into(),
+                password: String::new(),
+            }),
+        }],
+    });
+    let dir = std::env::temp_dir().join(format!("dbx-cfg-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.toml");
+    crate::config::save(&cfg, &path).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        !text.contains("[[connections]]"),
+        "legacy field must not be written"
+    );
+    let reloaded = crate::config::load(&path).unwrap();
+    assert_eq!(reloaded.projects.len(), 1);
+    assert_eq!(reloaded.projects[0].connections.len(), 1);
+    assert!(reloaded.connections.is_empty());
+    std::fs::remove_dir_all(&dir).ok();
 }
