@@ -22,6 +22,4 @@ hero:
 
 <TerminalDemo />
 
-## Why dbx?
-
 <FeatureStrip />
