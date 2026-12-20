@@ -1,0 +1,49 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "30 18 * * *" # daily 18:30 UTC (~01:30 WIB)
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build & test (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Package
+        shell: bash
+        run: |
+          mkdir dist
+          cp target/release/dbx dist/
+          tar czf "dbx-nightly-${{ matrix.target }}.tar.gz" -C dist dbx
+          (cd . && sha256sum "dbx-nightly-${{ matrix.target }}.tar.gz" > "dbx-nightly-${{ matrix.target }}.tar.gz.sha256")
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbx-nightly-${{ matrix.target }}
+          path: |
+            dbx-nightly-*.tar.gz
+            dbx-nightly-*.tar.gz.sha256
+          retention-days: 30
