@@ -28,7 +28,8 @@ pub fn render(frame: &mut Frame, area: Rect, doc: &str, scroll: u16, block: Bloc
                 ))
             } else if trimmed.starts_with('─') {
                 Line::from(Span::styled(line.to_string(), Style::default().fg(MUTED)))
-            } else if trimmed.starts_with("Execution Time:") || trimmed.starts_with("Planning Time:")
+            } else if trimmed.starts_with("Execution Time:")
+                || trimmed.starts_with("Planning Time:")
             {
                 Line::from(Span::styled(
                     line.to_string(),
@@ -55,8 +56,5 @@ pub fn render(frame: &mut Frame, area: Rect, doc: &str, scroll: u16, block: Bloc
         })
         .collect();
 
-    frame.render_widget(
-        Paragraph::new(lines).scroll((scroll, 0)).block(block),
-        area,
-    );
+    frame.render_widget(Paragraph::new(lines).scroll((scroll, 0)).block(block), area);
 }

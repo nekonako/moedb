@@ -171,11 +171,7 @@ pub fn build_update_sql(
 }
 
 /// Build a `DELETE` SQL statement scoped to exact primary key column values.
-pub fn build_delete_sql(
-    schema: &str,
-    table: &str,
-    pk_conditions: &[(String, String)],
-) -> String {
+pub fn build_delete_sql(schema: &str, table: &str, pk_conditions: &[(String, String)]) -> String {
     let where_clause = pk_conditions
         .iter()
         .map(|(col, lit)| format!("{} = {}", quote_ident(col), lit))

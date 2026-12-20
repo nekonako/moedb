@@ -95,7 +95,10 @@ pub fn render(frame: &mut Frame, area: Rect, state: &State) {
         let cursor = if ws.explorer.searching { "█" } else { "" };
         frame.render_widget(
             Paragraph::new(Line::from(vec![
-                Span::styled("/", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    "/",
+                    Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                ),
                 Span::styled(
                     format!("{}{cursor}", ws.explorer.search),
                     Style::default().fg(FG),

@@ -1,10 +1,6 @@
 use super::{
-    browser::PreviewOptions,
-    error::DbResult,
-    language::QueryLanguage,
-    node::Node,
-    result_view::ResultView,
-    value::QueryResult,
+    browser::PreviewOptions, error::DbResult, language::QueryLanguage, node::Node,
+    result_view::ResultView, value::QueryResult,
 };
 use async_trait::async_trait;
 use futures::future::BoxFuture;
@@ -34,6 +30,12 @@ pub struct DbCapabilities {
     pub sql_guards: bool,
     /// F6 / Ctrl+X query cancellation (requires a live query canceller).
     pub cancel: bool,
+    /// Server-side read-only enforcement exists (e.g. PostgreSQL's
+    /// `default_transaction_read_only`). When false, RO mode relies on the
+    /// app-side guard only — the UI shows a soft badge.
+    pub server_read_only: bool,
+    /// The connected instance is a replica/standby: the server rejects writes.
+    pub replica: bool,
 }
 
 impl DbCapabilities {
@@ -46,6 +48,8 @@ impl DbCapabilities {
         foreign_keys: true,
         sql_guards: true,
         cancel: true,
+        server_read_only: true,
+        replica: false,
     };
 }
 

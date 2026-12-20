@@ -126,7 +126,10 @@ impl DataViewerState {
     }
 
     pub fn move_row(&mut self, delta: isize) {
-        if matches!(self.view, Some(ResultView::Document(_) | ResultView::Text(_))) {
+        if matches!(
+            self.view,
+            Some(ResultView::Document(_) | ResultView::Text(_))
+        ) {
             self.scroll_doc(delta);
             return;
         }
@@ -153,7 +156,10 @@ impl DataViewerState {
     }
 
     pub fn jump_bottom(&mut self) {
-        if matches!(self.view, Some(ResultView::Document(_) | ResultView::Text(_))) {
+        if matches!(
+            self.view,
+            Some(ResultView::Document(_) | ResultView::Text(_))
+        ) {
             if let Some(ResultView::Document(s) | ResultView::Text(s)) = &self.view {
                 self.doc_scroll = s.lines().count().saturating_sub(1) as u16;
             }
@@ -266,7 +272,11 @@ impl DataViewerState {
             return;
         };
         let name = col_name.to_string();
-        let current = self.col_width_overrides.get(&name).copied().unwrap_or(default_width);
+        let current = self
+            .col_width_overrides
+            .get(&name)
+            .copied()
+            .unwrap_or(default_width);
         let next = (current as i16 + delta).clamp(4, 80) as u16;
         self.col_width_overrides.insert(name, next);
     }

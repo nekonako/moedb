@@ -4,9 +4,9 @@ pub mod projection;
 pub mod sql_split;
 mod value;
 
+use futures::future::BoxFuture;
 use std::sync::Arc;
 use std::time::Duration;
-use futures::future::BoxFuture;
 use tokio_postgres::{CancelToken, NoTls};
 
 use crate::config::PgParams;
@@ -22,6 +22,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct PostgresConnection {
     client: Arc<tokio_postgres::Client>,
+    /// Detected via `pg_is_in_recovery()` at connect time (true = replica/standby).
+    replica: bool,
 }
 
 struct PostgresCanceller {
@@ -78,8 +80,19 @@ pub async fn connect(cfg: &PgParams) -> DbResult<Box<dyn Connection>> {
         }
     });
 
+    // Detect replica/standby: the server rejects writes there, so the UI can
+    // pin such connections to read-only mode.
+    let replica = match client.query_one("SELECT pg_is_in_recovery()", &[]).await {
+        Ok(row) => row.try_get::<_, bool>(0).unwrap_or(false),
+        Err(err) => {
+            tracing::warn!("pg_is_in_recovery() check failed (assuming primary): {err}");
+            false
+        }
+    };
+
     Ok(Box::new(PostgresConnection {
         client: Arc::new(client),
+        replica,
     }))
 }
 
@@ -93,7 +106,10 @@ impl Connection for PostgresConnection {
     }
 
     fn capabilities(&self) -> DbCapabilities {
-        DbCapabilities::POSTGRES
+        DbCapabilities {
+            replica: self.replica,
+            ..DbCapabilities::POSTGRES
+        }
     }
 
     fn is_alive(&self) -> bool {

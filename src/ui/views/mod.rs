@@ -33,12 +33,17 @@ pub fn render_result(
 
     if viewer.loading {
         let msg = if can_cancel {
-            format!(" {} Loading… (Ctrl+X to cancel)", spinner_frame(spinner_tick))
+            format!(
+                " {} Loading… (Ctrl+X to cancel)",
+                spinner_frame(spinner_tick)
+            )
         } else {
             format!(" {} Loading…", spinner_frame(spinner_tick))
         };
         frame.render_widget(
-            Paragraph::new(msg).style(Style::default().fg(WARN)).block(block),
+            Paragraph::new(msg)
+                .style(Style::default().fg(WARN))
+                .block(block),
             area,
         );
         return;
@@ -135,7 +140,10 @@ fn build_results_title(tab: &QueryTab) -> String {
 
         if let Some((col, ty)) = viewer.selected_cell_meta() {
             if let Some(fk) = viewer.fk_for_column(col) {
-                parts.push(format!("{col}:{ty} ↗{}.{} (gd)", fk.ref_table, fk.ref_column));
+                parts.push(format!(
+                    "{col}:{ty} ↗{}.{} (gd)",
+                    fk.ref_table, fk.ref_column
+                ));
             } else {
                 parts.push(format!("{col}:{ty}"));
             }

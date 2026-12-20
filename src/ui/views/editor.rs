@@ -120,11 +120,16 @@ pub fn render(frame: &mut Frame, area: Rect, state: &State) {
     }
 
     // ── SQL Completion Popup ────────────────────────────────────────────
-    if let Some(comp) = state.workspace.as_ref().map(|w| &w.completion).filter(|c| c.visible()) {
+    if let Some(comp) = state
+        .workspace
+        .as_ref()
+        .map(|w| &w.completion)
+        .filter(|c| c.visible())
+    {
         const POPUP_ROWS: usize = 8;
 
-        let cursor_x = inner.x + gutter_w as u16
-            + tab.editor.cursor_col.saturating_sub(scroll_x) as u16;
+        let cursor_x =
+            inner.x + gutter_w as u16 + tab.editor.cursor_col.saturating_sub(scroll_x) as u16;
         let cursor_y = inner.y + tab.editor.cursor_row.saturating_sub(scroll_y) as u16;
 
         let popup_w = comp
@@ -163,8 +168,9 @@ pub fn render(frame: &mut Frame, area: Rect, state: &State) {
                 let detail_span = if item.detail.is_empty() {
                     Span::raw("")
                 } else {
-                    let pad = (popup_w as usize)
-                        .saturating_sub(4 + item.label.chars().count() + item.detail.chars().count());
+                    let pad = (popup_w as usize).saturating_sub(
+                        4 + item.label.chars().count() + item.detail.chars().count(),
+                    );
                     let detail_style = if selected {
                         Style::default().fg(ACCENT).add_modifier(SELECTED_MOD)
                     } else {
@@ -284,10 +290,7 @@ fn highlight_sql_line(line: &str) -> Vec<Span<'static>> {
                         .add_modifier(Modifier::BOLD),
                 ));
             } else {
-                spans.push(Span::styled(
-            word,
-            Style::default().fg(FG),
-        ));
+                spans.push(Span::styled(word, Style::default().fg(FG)));
             }
             continue;
         }

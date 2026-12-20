@@ -59,7 +59,10 @@ pub fn footer(frame: &mut Frame, area: Rect, keys: &[(&str, &str)]) {
         .iter()
         .flat_map(|(k, d)| {
             vec![
-                Span::styled(format!(" {k}"), Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    format!(" {k}"),
+                    Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                ),
                 Span::styled(format!(" {d} "), Style::default().fg(MUTED)),
             ]
         })
@@ -75,7 +78,10 @@ pub fn render_notice(frame: &mut Frame, area: Rect, notice: &Notice) {
     };
     frame.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled(format!(" {prefix}"), Style::default().fg(color).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                format!(" {prefix}"),
+                Style::default().fg(color).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(notice.message.as_str(), Style::default().fg(color)),
         ])),
         area,
@@ -109,12 +115,19 @@ pub fn centered_fixed(width: u16, height: u16, area: Rect) -> Rect {
     Rect::new(x, y, w, h)
 }
 
-pub fn clear_modal(frame: &mut Frame, area: Rect, title: &str, border_color: ratatui::style::Color) -> Rect {
+pub fn clear_modal(
+    frame: &mut Frame,
+    area: Rect,
+    title: &str,
+    border_color: ratatui::style::Color,
+) -> Rect {
     frame.render_widget(Clear, area);
     let block = Block::default()
         .title(Span::styled(
             format!(" {title} "),
-            Style::default().fg(border_color).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(border_color)
+                .add_modifier(Modifier::BOLD),
         ))
         .borders(Borders::ALL)
         .border_style(Style::default().fg(border_color))

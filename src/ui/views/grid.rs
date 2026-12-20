@@ -172,7 +172,10 @@ pub fn render(
                 let is_freeze_edge = viewer.freeze_first_col && idx == 1;
                 let glyph = if is_freeze_edge { " ┃ " } else { " │ " };
                 let base_fg = if is_freeze_edge { ACCENT } else { MUTED };
-                cells.push(Cell::from(Span::styled(glyph, Style::default().fg(base_fg))));
+                cells.push(Cell::from(Span::styled(
+                    glyph,
+                    Style::default().fg(base_fg),
+                )));
             }
             let val = row.get(col_i).unwrap_or(&Value::Null);
             let is_selected_cell = is_selected_row && col_i == viewer.selected_col;

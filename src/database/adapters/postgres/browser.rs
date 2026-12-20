@@ -35,8 +35,14 @@ impl Browser for PostgresBrowser {
 
         // Fetch column names + pg_type.typname so unsupported types get cast to ::text.
         let col_meta = self.fetch_column_types(schema, table).await?;
-        let primary_keys = self.fetch_primary_keys(schema, table).await.unwrap_or_default();
-        let foreign_keys = self.fetch_foreign_keys(schema, table).await.unwrap_or_default();
+        let primary_keys = self
+            .fetch_primary_keys(schema, table)
+            .await
+            .unwrap_or_default();
+        let foreign_keys = self
+            .fetch_foreign_keys(schema, table)
+            .await
+            .unwrap_or_default();
         let select_list = build_select_list(&col_meta);
         let sql = build_preview_sql(schema, table, &select_list, opts);
 

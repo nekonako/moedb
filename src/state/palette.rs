@@ -27,7 +27,6 @@ pub enum PaletteTarget {
     ExportResult,
     ToggleSidebar,
     ToggleZoom,
-    ToggleTransaction,
     ToggleFreezeCol,
     FocusPanel(Focus),
     OpenConnectionsScreen,

@@ -20,7 +20,10 @@ pub fn render(frame: &mut Frame, state: &State) {
         .split(frame.area());
 
     let right = if let Some(name) = &state.connections.connecting {
-        Some(format!("{} Connecting to {name}…", spinner_frame(state.spinner_tick)))
+        Some(format!(
+            "{} Connecting to {name}…",
+            spinner_frame(state.spinner_tick)
+        ))
     } else {
         Some("? help".to_string())
     };
@@ -61,7 +64,11 @@ pub fn render(frame: &mut Frame, state: &State) {
                     Span::styled(suffix, Style::default().fg(suffix_fg)),
                 ]),
                 Line::from(Span::styled(
-                    format!("    {} · {}", c.database.driver_key(), c.database.endpoint()),
+                    format!(
+                        "    {} · {}",
+                        c.database.driver_key(),
+                        c.database.endpoint()
+                    ),
                     Style::default().fg(MUTED),
                 )),
             ])
@@ -83,9 +90,7 @@ pub fn render(frame: &mut Frame, state: &State) {
         List::new(items)
     }
     .block(panel_block(&list_title, state.dialog.is_none()))
-    .highlight_style(
-        Style::default().fg(ACCENT).add_modifier(SELECTED_MOD),
-    )
+    .highlight_style(Style::default().fg(ACCENT).add_modifier(SELECTED_MOD))
     .highlight_symbol("› ");
     frame.render_stateful_widget(list, panels[0], &mut list_state);
 
@@ -95,7 +100,10 @@ pub fn render(frame: &mut Frame, state: &State) {
             Line::from(""),
             Line::from(vec![
                 Span::styled("  NAME      ", Style::default().fg(MUTED)),
-                Span::styled(c.name.as_str(), Style::default().fg(FG).add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    c.name.as_str(),
+                    Style::default().fg(FG).add_modifier(Modifier::BOLD),
+                ),
             ]),
             Line::from(vec![
                 Span::styled("  DRIVER    ", Style::default().fg(MUTED)),

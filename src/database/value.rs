@@ -86,7 +86,9 @@ impl Value {
             Self::Json(raw) => {
                 serde_json::from_str(raw).unwrap_or_else(|_| serde_json::Value::String(raw.clone()))
             }
-            Self::Binary(bytes) => serde_json::Value::String(format!("<binary {} bytes>", bytes.len())),
+            Self::Binary(bytes) => {
+                serde_json::Value::String(format!("<binary {} bytes>", bytes.len()))
+            }
             Self::Array(items) => {
                 serde_json::Value::Array(items.iter().map(Self::to_json_value).collect())
             }
@@ -125,11 +127,9 @@ impl fmt::Display for Value {
             Self::Integer(v) => write!(f, "{v}"),
             Self::Float(v) => write!(f, "{v}"),
             Self::Decimal(v) => write!(f, "{v}"),
-            Self::String(v)
-            | Self::Json(v)
-            | Self::Date(v)
-            | Self::Time(v)
-            | Self::DateTime(v) => write!(f, "{v}"),
+            Self::String(v) | Self::Json(v) | Self::Date(v) | Self::Time(v) | Self::DateTime(v) => {
+                write!(f, "{v}")
+            }
             Self::Binary(v) => write!(f, "<binary {} bytes>", v.len()),
             Self::Array(values) => {
                 write!(f, "[")?;

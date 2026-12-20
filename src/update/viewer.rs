@@ -512,6 +512,21 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
             let Some(ws) = &mut state.workspace else {
                 return Some(vec![]);
             };
+            // Mode guard: read-only connections refuse row edits (fail-closed).
+            // Runs BEFORE `viewer.begin()` so a refused edit never leaves the
+            // loading spinner stuck (no effect would ever report back).
+            let ro = ws
+                .tabs
+                .iter()
+                .find(|t| t.id == tab_id)
+                .is_some_and(|t| ws.mode_for(&t.connection_name) == crate::mode::DbMode::ReadOnly);
+            if ro {
+                state.set_notice(
+                    NoticeKind::Error,
+                    "Read-only mode blocks row edits — press W for read-write",
+                );
+                return Some(vec![]);
+            }
             let Some(tab) = ws.tab_by_id_mut(tab_id) else {
                 return Some(vec![]);
             };
@@ -522,6 +537,9 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
             let opts = tab.viewer.preview_options();
             let req_id = tab.viewer.begin();
             state.set_notice(NoticeKind::Info, "Updating row…");
+            // Row edits are writes: run them inside an automatic transaction
+            // when the driver supports it.
+            let auto_tx = db_caps(state, &conn).transactions;
             vec![Effect::RunDmlAndRefresh {
                 connection_name: conn,
                 tab_id,
@@ -529,6 +547,7 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                 name_path,
                 sql,
                 opts,
+                auto_tx,
             }]
         }),
         Action::OpenDeleteRow => Some({
@@ -576,6 +595,21 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
             let Some(ws) = &mut state.workspace else {
                 return Some(vec![]);
             };
+            // Mode guard: read-only connections refuse row deletion (fail-closed).
+            // Runs BEFORE `viewer.begin()` so a refused delete never leaves the
+            // loading spinner stuck (no effect would ever report back).
+            let ro = ws
+                .tabs
+                .iter()
+                .find(|t| t.id == tab_id)
+                .is_some_and(|t| ws.mode_for(&t.connection_name) == crate::mode::DbMode::ReadOnly);
+            if ro {
+                state.set_notice(
+                    NoticeKind::Error,
+                    "Read-only mode blocks row deletion — press W for read-write",
+                );
+                return Some(vec![]);
+            }
             let Some(tab) = ws.tab_by_id_mut(tab_id) else {
                 return Some(vec![]);
             };
@@ -586,6 +620,9 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
             let opts = tab.viewer.preview_options();
             let req_id = tab.viewer.begin();
             state.set_notice(NoticeKind::Info, "Deleting row…");
+            // Row deletes are writes: run them inside an automatic transaction
+            // when the driver supports it.
+            let auto_tx = db_caps(state, &conn).transactions;
             vec![Effect::RunDmlAndRefresh {
                 connection_name: conn,
                 tab_id,
@@ -593,6 +630,7 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                 name_path,
                 sql,
                 opts,
+                auto_tx,
             }]
         }),
         // ── Export ──────────────────────────────────────────

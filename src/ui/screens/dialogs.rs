@@ -38,6 +38,7 @@ pub fn render(frame: &mut Frame, state: &State) {
             render_save_query_prompt(frame, area, name, error.as_deref())
         }
         Dialog::FilterPrompt { value, .. } => render_filter_prompt(frame, area, value),
+        Dialog::ModeSwitchConfirm { target } => render_mode_switch_confirm(frame, area, *target),
         Dialog::EditCell {
             schema,
             table,
@@ -364,6 +365,30 @@ fn render_delete_row_confirm(frame: &mut Frame, area: Rect, sql: &str) {
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
 }
 
+fn render_mode_switch_confirm(frame: &mut Frame, area: Rect, target: crate::mode::DbMode) {
+    let modal = centered_fixed(56, 9, area);
+    let inner = clear_modal(frame, modal, "Switch Safety Mode", WARN);
+    let lines = vec![
+        Line::from(Span::styled(
+            format!("  Switch connection to {} mode?", target.long_label()),
+            Style::default().fg(WARN).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(""),
+        Line::from(Span::styled(
+            "  Read-Write mode wraps every write in an automatic transaction",
+            Style::default().fg(MUTED),
+        )),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("  Enter", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(" confirm    ", Style::default().fg(MUTED)),
+            Span::styled("Esc", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(" cancel", Style::default().fg(MUTED)),
+        ]),
+    ];
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+}
+
 fn render_destructive_confirm(frame: &mut Frame, area: Rect, sql: &str, reason: &str) {
     let modal = centered_fixed(74, 11, area);
     let inner = clear_modal(frame, modal, "⚠ Destructive SQL Guard", ERROR);
@@ -527,7 +552,7 @@ fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>> {
         kv("[ / ]  Ctrl+Tab", "Previous / next tab (multi-connection aware)"),
         kv("^←/^→  or drag", "Resize explorer width"),
         kv("^↑/^↓  or drag", "Resize editor / results split"),
-        kv("b / z / T / M", "Sidebar / zoom / toggle TX / add parallel DB"),
+        kv("b / z / R W", "Sidebar / zoom / RO·RW safety mode"),
         kv("Ctrl+O", "Cycle between open connections (switch instantly)"),
         kv("C / q / Ctrl+C", "Disconnect active DB / quit dbx"),
         Line::from(""),

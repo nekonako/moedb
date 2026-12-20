@@ -29,6 +29,12 @@ pub fn map(state: &State, key: KeyEvent) -> Vec<Action> {
 
 fn map_dialog(dialog: &Dialog, key: KeyEvent, ctrl: bool) -> Vec<Action> {
     match dialog {
+        Dialog::ModeSwitchConfirm { .. } => match key.code {
+            KeyCode::Enter => vec![Action::ConfirmModeSwitch],
+            KeyCode::Esc => vec![Action::CloseDialog],
+            _ => vec![],
+        },
+
         Dialog::Help => match key.code {
             KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('?') | KeyCode::Enter => {
                 vec![Action::CloseDialog]
@@ -381,7 +387,10 @@ fn map_results(state: &State, key: KeyEvent, ctrl: bool) -> Vec<Action> {
         return global;
     }
 
-    let active_kind = state.workspace.as_ref().and_then(|w| w.active().map(|t| t.kind));
+    let active_kind = state
+        .workspace
+        .as_ref()
+        .and_then(|w| w.active().map(|t| t.kind));
 
     match key.code {
         KeyCode::Up | KeyCode::Char('k') => vec![Action::ViewerMoveRow(-1)],
@@ -463,7 +472,8 @@ fn map_normal_global(state: &State, key: KeyEvent, ctrl: bool) -> Option<Vec<Act
         KeyCode::Char('b') => vec![Action::ToggleSidebar],
         KeyCode::Char('z') => vec![Action::ToggleZoom],
         KeyCode::Char('t') => vec![Action::NewQueryTab],
-        KeyCode::Char('T') => vec![Action::ToggleTransaction],
+        KeyCode::Char('R') => vec![Action::SetMode(crate::mode::DbMode::ReadOnly)],
+        KeyCode::Char('W') => vec![Action::SetMode(crate::mode::DbMode::ReadWrite)],
         KeyCode::Char('M') => vec![Action::OpenConnectionsScreen],
         KeyCode::Char(']') | KeyCode::Char('}') => vec![Action::CycleTab(1)],
         KeyCode::Char('[') | KeyCode::Char('{') => vec![Action::CycleTab(-1)],

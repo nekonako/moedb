@@ -1,5 +1,8 @@
 use crate::database::{DbError, DbResult, Value};
-use tokio_postgres::{Row, types::{FromSql, Type}};
+use tokio_postgres::{
+    Row,
+    types::{FromSql, Type},
+};
 
 /// Pass-through decoder for types that `postgres-types` has no Rust mapping
 /// for (`money`, `interval`, ...). The extended query protocol returns all
@@ -8,10 +11,7 @@ use tokio_postgres::{Row, types::{FromSql, Type}};
 struct RawBytes<'a>(&'a [u8]);
 
 impl<'a> FromSql<'a> for RawBytes<'a> {
-    fn from_sql(
-        _: &Type,
-        raw: &'a [u8],
-    ) -> Result<Self, Box<dyn std::error::Error + Sync + Send>> {
+    fn from_sql(_: &Type, raw: &'a [u8]) -> Result<Self, Box<dyn std::error::Error + Sync + Send>> {
         Ok(RawBytes(raw))
     }
 
@@ -27,7 +27,9 @@ fn money_value(bytes: &[u8]) -> Value {
     let cents = if bytes.len() >= 8 {
         i64::from_be_bytes(bytes[..8].try_into().expect("slice of 8"))
     } else {
-        return Value::Unsupported { data_type: "money".to_string() };
+        return Value::Unsupported {
+            data_type: "money".to_string(),
+        };
     };
     let scaled = rust_decimal::Decimal::from(cents) / rust_decimal::Decimal::from(100);
     Value::Decimal(scaled.to_string())
@@ -37,7 +39,9 @@ fn money_value(bytes: &[u8]) -> Value {
 /// `int32 day`, `int32 month` (PostgreSQL >= 9.x wire layout).
 fn interval_value(bytes: &[u8]) -> Value {
     if bytes.len() < 16 {
-        return Value::Unsupported { data_type: "interval".to_string() };
+        return Value::Unsupported {
+            data_type: "interval".to_string(),
+        };
     }
     let time_us = i64::from_be_bytes(bytes[..8].try_into().expect("slice of 8"));
     let days = i32::from_be_bytes(bytes[8..12].try_into().expect("slice of 4"));
@@ -107,11 +111,15 @@ pub fn format_interval(time_us: i64, days: i32, months: i32) -> String {
 fn raw_array_value(bytes: &[u8], type_name: &str, elem: fn(&[u8]) -> Value) -> Value {
     // Header: i32 ndim, i32 hasnull, i32 elem_oid, then ndim * (i32 size, i32 lower).
     if bytes.len() < 20 {
-        return Value::Unsupported { data_type: type_name.to_string() };
+        return Value::Unsupported {
+            data_type: type_name.to_string(),
+        };
     }
     let ndim = i32::from_be_bytes(bytes[..4].try_into().expect("slice of 4"));
     if ndim != 1 {
-        return Value::Unsupported { data_type: type_name.to_string() };
+        return Value::Unsupported {
+            data_type: type_name.to_string(),
+        };
     }
 
     let mut out = Vec::new();
@@ -225,10 +233,11 @@ pub fn decode_value(row: &Row, row_i: usize, col_i: usize) -> DbResult<Value> {
         Type::TIMESTAMP => get!(chrono::NaiveDateTime, |v: chrono::NaiveDateTime| {
             Value::DateTime(v.format("%Y-%m-%d %H:%M:%S%.f").to_string())
         }),
-        Type::TIMESTAMPTZ => get!(
-            chrono::DateTime<chrono::Utc>,
-            |v: chrono::DateTime<chrono::Utc>| Value::DateTime(v.to_rfc3339())
-        ),
+        Type::TIMESTAMPTZ => get!(chrono::DateTime<chrono::Utc>, |v: chrono::DateTime<
+            chrono::Utc,
+        >| Value::DateTime(
+            v.to_rfc3339()
+        )),
         Type::INET => get!(cidr::IpInet, |v: cidr::IpInet| Value::String(v.to_string())),
         Type::CIDR => get!(cidr::IpCidr, |v: cidr::IpCidr| Value::String(v.to_string())),
 
@@ -268,10 +277,13 @@ pub fn decode_value(row: &Row, row_i: usize, col_i: usize) -> DbResult<Value> {
         Type::TIMESTAMP_ARRAY => get_array!(chrono::NaiveDateTime, |v: chrono::NaiveDateTime| {
             Value::DateTime(v.format("%Y-%m-%d %H:%M:%S%.f").to_string())
         }),
-        Type::TIMESTAMPTZ_ARRAY => get_array!(
-            chrono::DateTime<chrono::Utc>,
-            |v: chrono::DateTime<chrono::Utc>| Value::DateTime(v.to_rfc3339())
-        ),
+        Type::TIMESTAMPTZ_ARRAY => {
+            get_array!(chrono::DateTime<chrono::Utc>, |v: chrono::DateTime<
+                chrono::Utc,
+            >| {
+                Value::DateTime(v.to_rfc3339())
+            })
+        }
         Type::INET_ARRAY => get_array!(cidr::IpInet, |v: cidr::IpInet| {
             Value::String(v.to_string())
         }),
@@ -310,10 +322,7 @@ mod tests {
 
     #[test]
     fn money_truncated_bytes_report_unsupported() {
-        assert!(matches!(
-            money_value(&[0u8; 4]),
-            Value::Unsupported { .. }
-        ));
+        assert!(matches!(money_value(&[0u8; 4]), Value::Unsupported { .. }));
     }
 
     #[test]

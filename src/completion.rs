@@ -15,15 +15,96 @@ use crate::database::node::NodeKind;
 /// SQL keywords offered by the completer. Single source of truth — the
 /// editor syntax highlighter uses this too.
 pub const SQL_KEYWORDS: &[&str] = &[
-    "SELECT", "FROM", "WHERE", "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "ON",
-    "AS", "AND", "OR", "NOT", "IN", "IS", "NULL", "TRUE", "FALSE", "LIKE", "ILIKE", "BETWEEN",
-    "EXISTS", "ORDER", "BY", "GROUP", "HAVING", "LIMIT", "OFFSET", "DISTINCT", "UNION", "ALL",
-    "INTERSECT", "EXCEPT", "INSERT", "INTO", "VALUES", "UPDATE", "SET", "DELETE", "RETURNING",
-    "CREATE", "ALTER", "DROP", "TABLE", "VIEW", "MATERIALIZED", "INDEX", "SCHEMA", "DATABASE",
-    "TRUNCATE", "BEGIN", "COMMIT", "ROLLBACK", "WITH", "RECURSIVE", "CASE", "WHEN", "THEN",
-    "ELSE", "END", "CAST", "ASC", "DESC", "NULLS", "FIRST", "LAST", "EXPLAIN", "ANALYZE", "SHOW",
-    "COUNT", "SUM", "AVG", "MIN", "MAX", "COALESCE", "NOW", "PRIMARY", "KEY", "FOREIGN",
-    "REFERENCES", "DEFAULT", "CONSTRAINT", "UNIQUE", "CHECK", "CASCADE", "IF", "GRANT", "REVOKE",
+    "SELECT",
+    "FROM",
+    "WHERE",
+    "JOIN",
+    "INNER",
+    "LEFT",
+    "RIGHT",
+    "FULL",
+    "OUTER",
+    "CROSS",
+    "ON",
+    "AS",
+    "AND",
+    "OR",
+    "NOT",
+    "IN",
+    "IS",
+    "NULL",
+    "TRUE",
+    "FALSE",
+    "LIKE",
+    "ILIKE",
+    "BETWEEN",
+    "EXISTS",
+    "ORDER",
+    "BY",
+    "GROUP",
+    "HAVING",
+    "LIMIT",
+    "OFFSET",
+    "DISTINCT",
+    "UNION",
+    "ALL",
+    "INTERSECT",
+    "EXCEPT",
+    "INSERT",
+    "INTO",
+    "VALUES",
+    "UPDATE",
+    "SET",
+    "DELETE",
+    "RETURNING",
+    "CREATE",
+    "ALTER",
+    "DROP",
+    "TABLE",
+    "VIEW",
+    "MATERIALIZED",
+    "INDEX",
+    "SCHEMA",
+    "DATABASE",
+    "TRUNCATE",
+    "BEGIN",
+    "COMMIT",
+    "ROLLBACK",
+    "WITH",
+    "RECURSIVE",
+    "CASE",
+    "WHEN",
+    "THEN",
+    "ELSE",
+    "END",
+    "CAST",
+    "ASC",
+    "DESC",
+    "NULLS",
+    "FIRST",
+    "LAST",
+    "EXPLAIN",
+    "ANALYZE",
+    "SHOW",
+    "COUNT",
+    "SUM",
+    "AVG",
+    "MIN",
+    "MAX",
+    "COALESCE",
+    "NOW",
+    "PRIMARY",
+    "KEY",
+    "FOREIGN",
+    "REFERENCES",
+    "DEFAULT",
+    "CONSTRAINT",
+    "UNIQUE",
+    "CHECK",
+    "CASCADE",
+    "IF",
+    "GRANT",
+    "REVOKE",
 ];
 
 /// Keywords that introduce a table reference.
@@ -122,7 +203,12 @@ impl SchemaCache {
 
     /// Attach column metadata to `schema.table`. Returns false when the
     /// table is unknown (stale response or renamed table).
-    pub fn set_columns(&mut self, schema: &str, table: &str, columns: Vec<(String, String)>) -> bool {
+    pub fn set_columns(
+        &mut self,
+        schema: &str,
+        table: &str,
+        columns: Vec<(String, String)>,
+    ) -> bool {
         let Some(entries) = self.tables.get_mut(schema) else {
             return false;
         };
@@ -161,7 +247,10 @@ impl SchemaCache {
             2 => self
                 .tables
                 .get(&name_path[0])
-                .and_then(|ts| ts.iter().find(|t| t.name.eq_ignore_ascii_case(&name_path[1])))
+                .and_then(|ts| {
+                    ts.iter()
+                        .find(|t| t.name.eq_ignore_ascii_case(&name_path[1]))
+                })
                 .map(|t| !t.columns_loaded)
                 .unwrap_or(true),
             _ => false,
@@ -169,7 +258,10 @@ impl SchemaCache {
     }
 
     pub fn has_tables(&self, schema: &str) -> bool {
-        self.tables.get(schema).map(|t| !t.is_empty()).unwrap_or(false)
+        self.tables
+            .get(schema)
+            .map(|t| !t.is_empty())
+            .unwrap_or(false)
     }
 
     /// Populate from a browser `children()` response. `name_path` is the
@@ -217,7 +309,6 @@ impl SchemaCache {
             _ => {}
         }
     }
-
 }
 
 /// Strip the `PK ` marker the postgres browser puts in column details.
@@ -722,22 +813,19 @@ mod tests {
     fn unloaded_columns_trigger_background_fetch_hint() {
         let mut cache = cache_with_users();
         // Simulate a table registered without its columns.
-        cache.populate_from_nodes(
-            &["public".into()],
-            &[node("orders", NodeKind::Table, None)],
-        );
+        cache.populate_from_nodes(&["public".into()], &[node("orders", NodeKind::Table, None)]);
         let r = complete("SELECT * FROM orders.", &cache);
-        assert_eq!(r.fetch, Some(vec!["public".to_string(), "orders".to_string()]));
+        assert_eq!(
+            r.fetch,
+            Some(vec!["public".to_string(), "orders".to_string()])
+        );
         assert!(r.items.is_empty() || r.items.iter().all(|i| i.kind == CompletionKind::Keyword));
     }
 
     #[test]
     fn known_table_elsewhere_gives_column_context() {
         let cache = cache_with_users();
-        let r = complete(
-            "SELECT * FROM users u WHERE u.id = 1 AND em",
-            &cache,
-        );
+        let r = complete("SELECT * FROM users u WHERE u.id = 1 AND em", &cache);
         assert_eq!(r.items.first().unwrap().label, "email");
     }
 
@@ -776,8 +864,18 @@ mod tests {
     fn wraparound_selection() {
         let mut s = CompletionState {
             items: vec![
-                CompletionItem { kind: CompletionKind::Keyword, label: "A".into(), detail: "".into(), insert: "A".into() },
-                CompletionItem { kind: CompletionKind::Keyword, label: "B".into(), detail: "".into(), insert: "B".into() },
+                CompletionItem {
+                    kind: CompletionKind::Keyword,
+                    label: "A".into(),
+                    detail: "".into(),
+                    insert: "A".into(),
+                },
+                CompletionItem {
+                    kind: CompletionKind::Keyword,
+                    label: "B".into(),
+                    detail: "".into(),
+                    insert: "B".into(),
+                },
             ],
             ..Default::default()
         };
@@ -803,7 +901,10 @@ mod tests {
         cache.set_tables("public", vec![("users".into(), false)]);
         cache.set_columns("public", "users", vec![("id".into(), "int8".into())]);
         // Explorer reloads the table list: columns must survive.
-        cache.set_tables("public", vec![("users".into(), false), ("orders".into(), false)]);
+        cache.set_tables(
+            "public",
+            vec![("users".into(), false), ("orders".into(), false)],
+        );
         let t = cache.table("public", "users").unwrap();
         assert!(t.columns_loaded);
         assert_eq!(t.columns[0].0, "id");

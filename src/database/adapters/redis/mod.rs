@@ -159,9 +159,7 @@ fn scalar_value(value: redis::Value) -> Value {
         redis::Value::Map(pairs) => Value::Array(
             pairs
                 .into_iter()
-                .map(|(k, v)| {
-                    Value::Array(vec![Value::String(key_to_string(k)), scalar_value(v)])
-                })
+                .map(|(k, v)| Value::Array(vec![Value::String(key_to_string(k)), scalar_value(v)]))
                 .collect(),
         ),
         redis::Value::Attribute { data, .. } => scalar_value(*data),
@@ -191,9 +189,7 @@ fn render_value(value: redis::Value) -> ResultView {
         redis::Value::Array(items) => {
             ResultView::List(items.into_iter().map(scalar_value).collect())
         }
-        redis::Value::Set(items) => {
-            ResultView::List(items.into_iter().map(scalar_value).collect())
-        }
+        redis::Value::Set(items) => ResultView::List(items.into_iter().map(scalar_value).collect()),
         other => ResultView::Scalar(scalar_value(other)),
     }
 }
@@ -231,15 +227,17 @@ impl RedisConnection {
         // Fail fast on bad auth / unreachable server.
         {
             let mut guard = conn.lock().await;
-            let ping =
-                timeout(CONNECT_TIMEOUT, redis::cmd("PING").query_async::<String>(&mut *guard))
-                .await
-                .map_err(|_| DbError::Connection("connection timed out after 10s".into()))?
-                .map_err(|e| {
-                    let db_err = map_redis_error(e);
-                    alive.store(false, Ordering::Relaxed);
-                    db_err
-                })?;
+            let ping = timeout(
+                CONNECT_TIMEOUT,
+                redis::cmd("PING").query_async::<String>(&mut *guard),
+            )
+            .await
+            .map_err(|_| DbError::Connection("connection timed out after 10s".into()))?
+            .map_err(|e| {
+                let db_err = map_redis_error(e);
+                alive.store(false, Ordering::Relaxed);
+                db_err
+            })?;
             let _ = ping;
         }
 
@@ -436,8 +434,11 @@ impl RedisBrowser {
         limit: usize,
     ) -> DbResult<QueryResult> {
         // LRANGE stop is inclusive: fetch limit + 1 items to detect overflow.
-        let reply =
-            query_cmd(guard, redis::cmd("LRANGE").arg(key).arg(0).arg(limit as i64)).await?;
+        let reply = query_cmd(
+            guard,
+            redis::cmd("LRANGE").arg(key).arg(0).arg(limit as i64),
+        )
+        .await?;
         let items = match reply {
             redis::Value::Array(list) => list,
             _ => Vec::new(),
@@ -891,10 +892,7 @@ mod tests {
         ]);
         let (cursor, keys) = parse_scan_reply(&reply).unwrap();
         assert_eq!(cursor, "17");
-        assert_eq!(
-            keys,
-            vec!["user:1".to_string(), "session:9".to_string()]
-        );
+        assert_eq!(keys, vec!["user:1".to_string(), "session:9".to_string()]);
     }
 
     #[test]
@@ -916,7 +914,10 @@ mod tests {
             value_to_text(&redis::Value::BulkString(b"hash".to_vec())),
             Some("hash".to_string())
         );
-        assert_eq!(value_to_text(&redis::Value::Int(17)), Some("17".to_string()));
+        assert_eq!(
+            value_to_text(&redis::Value::Int(17)),
+            Some("17".to_string())
+        );
         assert_eq!(value_to_text(&redis::Value::Nil), None);
     }
 
@@ -950,7 +951,8 @@ mod tests {
             assert_ne!(
                 node.detail.as_deref(),
                 Some("unknown"),
-                "key '{}' came back untyped", node.name
+                "key '{}' came back untyped",
+                node.name
             );
         }
         // Preview at least one key per well-known type.

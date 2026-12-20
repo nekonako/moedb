@@ -23,7 +23,12 @@ pub struct QueryTab {
 }
 
 impl QueryTab {
-    pub fn table(id: u64, connection_name: String, title: impl Into<String>, path: Vec<String>) -> Self {
+    pub fn table(
+        id: u64,
+        connection_name: String,
+        title: impl Into<String>,
+        path: Vec<String>,
+    ) -> Self {
         Self {
             id,
             connection_name,
@@ -36,7 +41,12 @@ impl QueryTab {
         }
     }
 
-    pub fn info(id: u64, connection_name: String, title: impl Into<String>, path: Vec<String>) -> Self {
+    pub fn info(
+        id: u64,
+        connection_name: String,
+        title: impl Into<String>,
+        path: Vec<String>,
+    ) -> Self {
         Self {
             id,
             connection_name,

@@ -6,6 +6,7 @@ mod config;
 mod database;
 mod effect;
 mod keymap;
+mod mode;
 mod state;
 mod storage;
 mod ui;

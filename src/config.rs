@@ -11,13 +11,20 @@ pub struct Config {
     pub connections: Vec<ConnectionConfig>,
 }
 
+use crate::mode::DbMode;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConnectionConfig {
     pub name: String,
     #[serde(flatten)]
     pub database: DatabaseConfig,
+    /// Safety mode applied at connect time. `None` = ReadWrite (pre-modes default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_mode: Option<DbMode>,
+    /// When set, the connection is pinned to this mode — the UI refuses any switch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked_mode: Option<DbMode>,
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PgParams {
@@ -109,7 +116,8 @@ pub fn parse_postgres_url(raw: &str) -> Result<PgParams, String> {
             .split_once(']')
             .ok_or_else(|| "Unclosed IPv6 host bracket".to_string())?;
         let port = if let Some(p) = rest_port.strip_prefix(':') {
-            p.parse::<u16>().map_err(|_| "Invalid port in URL".to_string())?
+            p.parse::<u16>()
+                .map_err(|_| "Invalid port in URL".to_string())?
         } else if rest_port.is_empty() {
             5432
         } else {
@@ -117,7 +125,9 @@ pub fn parse_postgres_url(raw: &str) -> Result<PgParams, String> {
         };
         (h.to_string(), port)
     } else if let Some((h, p)) = hostport.rsplit_once(':') {
-        let port = p.parse::<u16>().map_err(|_| "Invalid port in URL".to_string())?;
+        let port = p
+            .parse::<u16>()
+            .map_err(|_| "Invalid port in URL".to_string())?;
         (h.to_string(), port)
     } else {
         (hostport.to_string(), 5432)

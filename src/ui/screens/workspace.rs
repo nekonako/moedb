@@ -82,8 +82,7 @@ pub fn compute_layout(area: Rect, state: &State) -> WorkspaceRects {
             } else if ws.zoomed && state.focus == Focus::Results {
                 rects.results = Some(right[1]);
             } else {
-                let editor_h =
-                    (u64::from(right[1].height) * u64::from(ws.editor_pct) / 100) as u16;
+                let editor_h = (u64::from(right[1].height) * u64::from(ws.editor_pct) / 100) as u16;
                 let split = Layout::default()
                     .direction(Direction::Vertical)
                     .constraints([Constraint::Length(editor_h), Constraint::Min(3)])
@@ -105,17 +104,33 @@ pub fn render(frame: &mut Frame, state: &State) {
     let rects = compute_layout(frame.area(), state);
 
     let active_conn = ws.active_connection();
-    let tx_badge = if ws.in_transaction(active_conn) {
-        " [TX]"
-    } else {
-        " [AUTO]"
+    // Mode badge: the connection's guard state; 🔒 marks config-locked modes.
+    let mode_badge = {
+        let mode = ws.mode_for(active_conn);
+        let locked = state
+            .connections
+            .items
+            .iter()
+            .any(|c| c.name == active_conn && c.locked_mode.is_some());
+        let marker = match mode {
+            crate::mode::DbMode::ReadOnly if ws.caps_for(active_conn).server_read_only => {
+                format!(" {}", mode.label())
+            }
+            // Soft read-only: the driver has no server-side enforcement.
+            crate::mode::DbMode::ReadOnly => format!(" {}⚠", mode.label()),
+            _ => format!(" {}", mode.label()),
+        };
+        format!("{marker}{}", if locked { "🔒" } else { "" })
     };
     let conn_count = if ws.open_connections.len() > 1 {
         format!(" (+{})", ws.open_connections.len() - 1)
     } else {
         String::new()
     };
-    let left = format!("● {active_conn}{conn_count} [{}]{tx_badge}", ws.language.label());
+    let left = format!(
+        "● {active_conn}{conn_count} [{}]{mode_badge}",
+        ws.language.label()
+    );
 
     let mut right_parts = Vec::new();
     if state.is_busy() {
@@ -153,12 +168,15 @@ pub fn render(frame: &mut Frame, state: &State) {
                 )),
                 Line::from(""),
                 hint_line("Enter", "Preview selected table in Explorer"),
-                hint_line("Ctrl+K / :", "Command Palette (tables, tabs, saved SQL, actions)"),
+                hint_line(
+                    "Ctrl+K / :",
+                    "Command Palette (tables, tabs, saved SQL, actions)",
+                ),
                 hint_line("i / s", "Describe table info / open sample SQL"),
                 hint_line("t / Ctrl+T", "New SQL query tab (F7 EXPLAIN ANALYZE)"),
                 hint_line("E / D / gd", "Edit cell / delete row / jump Foreign Key"),
                 hint_line("F / < / >", "Freeze col 1 / resize column width"),
-                hint_line("T / M", "Toggle TX mode / add parallel DB connection"),
+                hint_line("M", "Add parallel DB connection"),
                 hint_line("?", "Show all keybindings"),
             ];
             frame.render_widget(

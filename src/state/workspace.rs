@@ -28,7 +28,7 @@ pub struct WorkspaceState {
     pub explorer_pct: u8,
     /// Editor height share of the editor/results split, in percent.
     pub editor_pct: u8,
-    pub tx_states: HashMap<String, bool>,
+    pub modes: HashMap<String, crate::mode::DbMode>,
     /// Explorer trees of non-active connections, restored instantly on switch.
     pub explorer_cache: HashMap<String, ExplorerState>,
     /// Schema caches (autocomplete backing) of non-active connections.
@@ -44,8 +44,8 @@ pub struct WorkspaceState {
 impl WorkspaceState {
     pub fn new(connection_name: impl Into<String>, language: QueryLanguage) -> Self {
         let name = connection_name.into();
-        let mut tx_states = HashMap::new();
-        tx_states.insert(name.clone(), false);
+        let mut modes = HashMap::new();
+        modes.insert(name.clone(), crate::mode::DbMode::ReadWrite);
         Self {
             explorer: ExplorerState::new(name.clone()),
             schema_cache: SchemaCache::default(),
@@ -59,7 +59,7 @@ impl WorkspaceState {
             zoomed: false,
             explorer_pct: 15,
             editor_pct: 40,
-            tx_states,
+            modes,
             explorer_cache: HashMap::new(),
             schema_caches: HashMap::new(),
             caps: HashMap::new(),
@@ -100,7 +100,9 @@ impl WorkspaceState {
         if !self.open_connections.contains(&name) {
             self.open_connections.push(name.clone());
         }
-        self.tx_states.entry(name.clone()).or_insert(false);
+        self.modes
+            .entry(name.clone())
+            .or_insert(crate::mode::DbMode::ReadWrite);
         self.language = language;
         if self.connection_name == name {
             return;
@@ -110,7 +112,8 @@ impl WorkspaceState {
             old.clone(),
             std::mem::replace(&mut self.explorer, ExplorerState::new(name.clone())),
         );
-        self.schema_caches.insert(old, std::mem::take(&mut self.schema_cache));
+        self.schema_caches
+            .insert(old, std::mem::take(&mut self.schema_cache));
         // Restore any cached state of the target connection so switching
         // back and forth is instant (the entry leaves the cache once live).
         if let Some(cached) = self.explorer_cache.remove(&name) {
@@ -123,12 +126,16 @@ impl WorkspaceState {
         self.completion = CompletionState::default();
     }
 
-    pub fn in_transaction(&self, conn: &str) -> bool {
-        self.tx_states.get(conn).copied().unwrap_or(false)
+    /// Safety mode for a connection (default: ReadWrite).
+    pub fn mode_for(&self, conn: &str) -> crate::mode::DbMode {
+        self.modes
+            .get(conn)
+            .copied()
+            .unwrap_or(crate::mode::DbMode::ReadWrite)
     }
 
-    pub fn set_transaction(&mut self, conn: &str, active: bool) {
-        self.tx_states.insert(conn.to_string(), active);
+    pub fn set_mode(&mut self, conn: &str, mode: crate::mode::DbMode) {
+        self.modes.insert(conn.to_string(), mode);
     }
 
     fn alloc_tab_id(&mut self) -> u64 {
@@ -172,7 +179,8 @@ impl WorkspaceState {
             return (self.tabs[i].id, false);
         }
         let id = self.alloc_tab_id();
-        self.tabs.push(QueryTab::table(id, connection_name, title, path));
+        self.tabs
+            .push(QueryTab::table(id, connection_name, title, path));
         self.active_tab = self.tabs.len() - 1;
         (id, true)
     }
@@ -209,7 +217,8 @@ impl WorkspaceState {
             return (self.tabs[i].id, false);
         }
         let id = self.alloc_tab_id();
-        self.tabs.push(QueryTab::info(id, connection_name, title, path));
+        self.tabs
+            .push(QueryTab::info(id, connection_name, title, path));
         self.active_tab = self.tabs.len() - 1;
         (id, true)
     }
@@ -225,13 +234,7 @@ impl WorkspaceState {
         self.query_counter += 1;
         let id = self.alloc_tab_id();
         let title = format!("query-{}", self.query_counter);
-        let mut tab = QueryTab::query(
-            id,
-            self.connection_name.clone(),
-            title,
-            self.language,
-            None,
-        );
+        let mut tab = QueryTab::query(id, self.connection_name.clone(), title, self.language, None);
         tab.editor.seed_history(history);
         self.tabs.push(tab);
         self.active_tab = self.tabs.len() - 1;

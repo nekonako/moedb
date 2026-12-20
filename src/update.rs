@@ -23,7 +23,9 @@ use crate::completion;
 use crate::database::DbCapabilities;
 use crate::effect::Effect;
 use crate::state::explorer::{LoadState, TreeNode};
-use crate::state::{Focus, PaletteItem, PaletteTarget, State, TabKind, WorkspaceState};
+use crate::state::{
+    Focus, PaletteItem, PaletteTarget, State, TabKind, WorkspaceState,
+};
 
 /// Route an action to its domain handler and unwrap the effect list.
 ///
@@ -229,7 +231,6 @@ pub(super) fn build_palette_items(state: &State) -> Vec<PaletteItem> {
         }
 
         // Built-in workspace actions
-        let tx_active = ws.in_transaction(ws.active_connection());
         items.push(PaletteItem {
             category: "ACTION",
             label: "New SQL Query Tab".into(),
@@ -253,16 +254,6 @@ pub(super) fn build_palette_items(state: &State) -> Vec<PaletteItem> {
             label: "Describe Selected Table".into(),
             detail: "i".into(),
             target: PaletteTarget::DescribeTable,
-        });
-        items.push(PaletteItem {
-            category: "ACTION",
-            label: if tx_active {
-                "Commit Transaction (return to AUTOCOMMIT)".into()
-            } else {
-                "Begin Explicit Transaction (TX mode)".into()
-            },
-            detail: "T".into(),
-            target: PaletteTarget::ToggleTransaction,
         });
         items.push(PaletteItem {
             category: "ACTION",
@@ -440,7 +431,6 @@ pub(super) fn execute_palette_target(state: &mut State, target: PaletteTarget) -
         PaletteTarget::ExportResult => update(state, Action::OpenExportPrompt),
         PaletteTarget::ToggleSidebar => update(state, Action::ToggleSidebar),
         PaletteTarget::ToggleZoom => update(state, Action::ToggleZoom),
-        PaletteTarget::ToggleTransaction => update(state, Action::ToggleTransaction),
         PaletteTarget::ToggleFreezeCol => update(state, Action::ViewerToggleFreezeCol),
         PaletteTarget::FocusPanel(f) => update(state, Action::FocusSet(f)),
         PaletteTarget::OpenConnectionsScreen => update(state, Action::OpenConnectionsScreen),

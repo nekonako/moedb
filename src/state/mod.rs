@@ -103,6 +103,9 @@ pub enum Dialog {
         sql: String,
         reason: String,
     },
+    ModeSwitchConfirm {
+        target: crate::mode::DbMode,
+    },
     SaveQueryPrompt {
         name: String,
         sql: String,

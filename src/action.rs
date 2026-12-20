@@ -46,17 +46,16 @@ pub enum Action {
     OpenConnectionsScreen,
     Disconnect,
     /// Switch the workspace to another already-open connection (no reconnect).
-    SwitchConnection { name: String },
+    SwitchConnection {
+        name: String,
+    },
     /// Cycle the active connection through `open_connections`.
     CycleConnection(isize),
 
-    // Transaction control
-    ToggleTransaction,
-    TransactionChanged {
-        connection_name: String,
-        active: bool,
-        result: Result<String, String>,
-    },
+    // Safety mode control
+    /// Safety mode switch (R = ReadOnly, W = ReadWrite).
+    SetMode(crate::mode::DbMode),
+    ConfirmModeSwitch,
 
     // Connections screen & CRUD dialogs
     ConnectionMove(isize),

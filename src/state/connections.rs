@@ -2,9 +2,7 @@ use crate::config::{
     Config, ConnectionConfig, DatabaseConfig, PgParams, RedisParams, parse_postgres_url,
 };
 
-pub const FORM_FIELDS: [&str; 6] = [
-    "Name", "Host", "Port", "Database", "Username", "Password",
-];
+pub const FORM_FIELDS: [&str; 6] = ["Name", "Host", "Port", "Database", "Username", "Password"];
 
 /// Driver selected in the connection form (row 6, cycled with Left/Right).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -81,14 +79,7 @@ impl ConnectionFormState {
         Self {
             editing_index: Some(index),
             driver,
-            fields: [
-                cfg.name.clone(),
-                host,
-                port,
-                db_name,
-                username,
-                password,
-            ],
+            fields: [cfg.name.clone(), host, port, db_name, username, password],
             active_field: 0,
             error: None,
         }
@@ -199,6 +190,8 @@ impl ConnectionFormState {
                         username: username.to_string(),
                         password,
                     }),
+                    default_mode: None,
+                    locked_mode: None,
                 })
             }
             FormDriver::Redis => {
@@ -216,6 +209,8 @@ impl ConnectionFormState {
                         db,
                         password,
                     }),
+                    default_mode: None,
+                    locked_mode: None,
                 })
             }
         }

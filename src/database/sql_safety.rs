@@ -1,7 +1,102 @@
 use super::adapters::postgres::sql_split::split_statements;
 
-/// Inspect SQL text and return a human-readable warning label if any statement
-/// is potentially destructive and deserves user confirmation before execution.
+/// Classify a statement as a write (data/schema/session mutation).
+/// Fail-closed: anything not confidently read-only counts as a write.
+/// Returns `None` for read-only statements.
+///
+/// Covers: leading write keywords, `SELECT ... INTO`, CTEs hiding data-modifying
+/// statements, `SELECT ... FOR UPDATE/SHARE` (takes row locks), and
+/// `EXPLAIN ANALYZE <write>` (which actually executes the inner statement).
+pub fn classify_write(sql: &str) -> Option<&'static str> {
+    for stmt in split_statements(sql) {
+        let mut tokens = tokenize_upper_outside_quotes(stmt.text);
+        if tokens.is_empty() {
+            continue;
+        }
+
+        // EXPLAIN without ANALYZE never executes; with ANALYZE it runs the
+        // inner statement, so classify that instead.
+        if tokens[0] == "EXPLAIN" {
+            let analyzed = tokens.iter().any(|t| t == "ANALYZE");
+            tokens.remove(0);
+            if !analyzed {
+                continue;
+            }
+        }
+
+        let reason = match tokens[0].as_str() {
+            "SELECT" | "VALUES" | "TABLE" | "SHOW" => {
+                // Reads — unless they write: SELECT ... INTO [TABLE],
+                // or SELECT ... FOR UPDATE/SHARE (takes row locks).
+                // Any INTO in a SELECT materializes a table (legacy
+                // `SELECT ... INTO new_t` syntax is valid too).
+                if tokens.iter().any(|t| t == "INTO") {
+                    Some("SELECT INTO creates a table")
+                } else if tokens
+                    .windows(2)
+                    .any(|w| w[0] == "FOR" && matches!(w[1].as_str(), "UPDATE" | "SHARE"))
+                {
+                    Some("SELECT ... FOR UPDATE/SHARE takes locks")
+                } else {
+                    None
+                }
+            }
+            "WITH" => {
+                // CTE: data-modifying statements can hide inside the WITH body.
+                if tokens
+                    .iter()
+                    .any(|t| matches!(t.as_str(), "INSERT" | "UPDATE" | "DELETE" | "MERGE"))
+                {
+                    Some("WITH ... contains a data-modifying statement")
+                } else {
+                    None
+                }
+            }
+            "INSERT" => Some("INSERT writes rows"),
+            "UPDATE" => Some("UPDATE writes rows"),
+            "DELETE" => Some("DELETE writes rows"),
+            "MERGE" => Some("MERGE writes rows"),
+            "CREATE" | "DROP" | "ALTER" | "TRUNCATE" => Some("DDL changes the schema"),
+            "COPY" => Some("COPY reads/writes bulk data"),
+            "GRANT" | "REVOKE" => Some("privilege change"),
+            "COMMENT" => Some("COMMENT changes object metadata"),
+            "CALL" | "DO" => Some("CALL/DO executes procedural code"),
+            "REFRESH" => Some("REFRESH MATERIALIZED VIEW"),
+            "VACUUM" | "ANALYZE" | "CLUSTER" | "REINDEX" => Some("maintenance command"),
+            "LOCK" => Some("LOCK takes table locks"),
+            "PREPARE" | "EXECUTE" | "DEALLOCATE" => Some("prepared-statement control"),
+            // Transaction/session control and pure reads stay allowed.
+            "BEGIN" | "COMMIT" | "ROLLBACK" | "SAVEPOINT" | "RELEASE" | "ABORT" => None,
+            "SET" | "RESET" | "DISCARD" | "LISTEN" | "UNLISTEN" | "NOTIFY" | "PG_SLEEP" => None,
+            _ => Some("unrecognized statement — treated as a write (fail-closed)"),
+        };
+        if reason.is_some() {
+            return reason;
+        }
+    }
+    None
+}
+
+pub fn redis_command_is_read(input: &str) -> bool {
+    let mut tokens = tokenize_upper_outside_quotes(input);
+    if tokens.is_empty() {
+        return false;
+    }
+    let cmd = tokens.remove(0);
+    const READ_ONLY: &[&str] = &[
+        "GET", "MGET", "STRLEN", "EXISTS", "TYPE", "SCAN", "KEYS", "DUMP",
+        "TTL", "PTTL", "DBSIZE", "RANDOMKEY", "MEMORY", "TOUCH", "OBJECT",
+        "HGET", "HMGET", "HKEYS", "HVALS", "HLEN", "HSCAN", "HEXISTS",
+        "LLEN", "LRANGE", "LINDEX", "LPOS",
+        "SCARD", "SMEMBERS", "SSCAN", "SISMEMBER", "SDIFF", "SINTER", "SUNION",
+        "ZCARD", "ZCOUNT", "ZRANGE", "ZREVRANGE", "ZRANGEBYSCORE",
+        "ZREVRANGEBYSCORE", "ZSCORE", "ZMSCORE", "ZRANK", "ZREVRANK", "ZSCAN",
+        "XLEN", "XRANGE", "XREVRANGE", "XINFO",
+        "PING", "ECHO", "TIME", "INFO", "CONFIG", "CLIENT", "COMMAND",
+    ];
+    READ_ONLY.contains(&cmd.as_str())
+}
+
 pub fn classify_destructive(sql: &str) -> Option<&'static str> {
     for stmt in split_statements(sql) {
         let tokens = tokenize_upper_outside_quotes(stmt.text);

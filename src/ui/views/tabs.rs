@@ -42,33 +42,27 @@ pub fn render(frame: &mut Frame, area: Rect, state: &State) {
             } else {
                 tab.title.clone()
             };
-            let status_span = if tab.viewer.loading || tab.execution.status == QueryStatus::Executing
-            {
-                Span::styled(
-                    format!(" {}", spinner_frame(state.spinner_tick)),
-                    Style::default().fg(WARN),
-                )
-            } else {
-                match tab.execution.status {
-                    QueryStatus::Success => Span::styled(" ✓", Style::default().fg(SUCCESS)),
-                    QueryStatus::Failed => Span::styled(" ✗", Style::default().fg(ERROR)),
-                    QueryStatus::Cancelled => Span::styled(" ⊘", Style::default().fg(MUTED)),
-                    _ => Span::raw(""),
-                }
-            };
-            Line::from(vec![
-                Span::raw(icon),
-                Span::raw(title),
-                status_span,
-            ])
+            let status_span =
+                if tab.viewer.loading || tab.execution.status == QueryStatus::Executing {
+                    Span::styled(
+                        format!(" {}", spinner_frame(state.spinner_tick)),
+                        Style::default().fg(WARN),
+                    )
+                } else {
+                    match tab.execution.status {
+                        QueryStatus::Success => Span::styled(" ✓", Style::default().fg(SUCCESS)),
+                        QueryStatus::Failed => Span::styled(" ✗", Style::default().fg(ERROR)),
+                        QueryStatus::Cancelled => Span::styled(" ⊘", Style::default().fg(MUTED)),
+                        _ => Span::raw(""),
+                    }
+                };
+            Line::from(vec![Span::raw(icon), Span::raw(title), status_span])
         })
         .collect();
 
     let tabs = Tabs::new(titles)
         .select(ws.active_tab)
-        .highlight_style(
-            Style::default().fg(ACCENT).add_modifier(SELECTED_MOD),
-        )
+        .highlight_style(Style::default().fg(ACCENT).add_modifier(SELECTED_MOD))
         .divider("│")
         .style(Style::default().fg(MUTED));
 

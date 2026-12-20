@@ -2,6 +2,101 @@
 //! `update()` dispatcher in `src/update.rs`.
 
 use super::{db_caps, update};
+/// Tear down a workspace connection: drop its tabs and caches, remove it
+/// from the pool, and switch to the next open connection if any. The server
+/// implicitly rolls back any open transaction when the session closes.
+fn disconnect_connection(state: &mut State, conn_name: &str) -> Vec<Effect> {
+    let Some(ws) = &mut state.workspace else {
+        state.screen = Screen::Connections;
+        return vec![];
+    };
+    ws.tabs.retain(|t| t.connection_name != conn_name);
+    ws.open_connections.retain(|n| n != conn_name);
+    ws.explorer_cache.remove(conn_name);
+    ws.schema_caches.remove(conn_name);
+    ws.caps.remove(conn_name);
+    if ws.active_tab >= ws.tabs.len() && ws.active_tab > 0 {
+        ws.active_tab = ws.tabs.len() - 1;
+    }
+
+    let mut effects = vec![Effect::Disconnect {
+        name: conn_name.to_string(),
+    }];
+    if let Some(next_conn) = ws.open_connections.first().cloned() {
+        ws.connection_name = next_conn.clone();
+        // Restore the connection's cached explorer tree when available;
+        // otherwise start fresh and fetch the root.
+        let cached = ws.explorer_cache.remove(&next_conn);
+        let needs_root = match cached {
+            Some(explorer) => {
+                ws.explorer = explorer;
+                // A root that never reached `Loaded` (e.g. its fetch
+                // was dropped by the connection switch) must refetch.
+                ws.explorer.root.load_state != LoadState::Loaded
+            }
+            None => {
+                ws.explorer = crate::state::ExplorerState::new(next_conn.clone());
+                ws.explorer.root.load_state = LoadState::Loading;
+                true
+            }
+        };
+        if needs_root {
+            effects.push(Effect::LoadChildren {
+                connection_name: next_conn,
+                path: vec![],
+                name_path: vec![],
+            });
+        }
+        state.set_notice(NoticeKind::Info, format!("Disconnected from {conn_name}"));
+    } else {
+        state.workspace = None;
+        state.screen = Screen::Connections;
+        state.focus = Focus::Explorer;
+        state.dialog = None;
+        state.set_notice(NoticeKind::Info, format!("Disconnected from {conn_name}"));
+    }
+    effects
+}
+
+/// Set the workspace mode for a connection and queue the server-side
+/// read-only guard transition when applicable.
+fn apply_mode(
+    state: &mut State,
+    conn: &str,
+    current: crate::mode::DbMode,
+    target: crate::mode::DbMode,
+    server_read_only: bool,
+) -> Vec<Effect> {
+    let mut effects: Vec<Effect> = Vec::new();
+    if let Some(ws) = state.workspace.as_mut() {
+        ws.set_mode(conn, target);
+    }
+    // Server-side read-only guard transitions (PostgreSQL; skipped for drivers
+    // without server enforcement — the app-level guard still applies there).
+    let guard = match (current, target) {
+        (crate::mode::DbMode::ReadOnly, t) if t != crate::mode::DbMode::ReadOnly => Some(false),
+        (c, crate::mode::DbMode::ReadOnly) if c != crate::mode::DbMode::ReadOnly => Some(true),
+        _ => None,
+    };
+    if let (Some(read_only), true) = (guard, server_read_only) {
+        effects.push(Effect::SetServerReadOnly {
+            connection_name: conn.to_string(),
+            read_only,
+        });
+    }
+    effects
+}
+
+/// Short status notice for the newly selected mode.
+fn mode_notice(target: crate::mode::DbMode) -> &'static str {
+    match target {
+        crate::mode::DbMode::ReadOnly => "Read-Only mode — write statements are blocked",
+        crate::mode::DbMode::ReadWrite => {
+            "Read-Write mode — writes run in automatic transactions"
+        }
+    }
+}
+
 use crate::action::Action;
 use crate::effect::Effect;
 use crate::state::connections::ConnectionFormState;
@@ -11,102 +106,79 @@ use crate::state::{Dialog, Focus, NoticeKind, Screen, State, WorkspaceState};
 pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
     match action {
         Action::Disconnect => Some({
-            let Some(ws) = &mut state.workspace else {
+            let Some(ws) = &state.workspace else {
                 state.screen = Screen::Connections;
                 return Some(vec![]);
             };
             let conn_name = ws.active_connection().to_string();
-            ws.tabs.retain(|t| t.connection_name != conn_name);
-            ws.open_connections.retain(|n| n != &conn_name);
-            ws.tx_states.remove(&conn_name);
-            ws.explorer_cache.remove(&conn_name);
-            ws.schema_caches.remove(&conn_name);
-            ws.caps.remove(&conn_name);
-            if ws.active_tab >= ws.tabs.len() && ws.active_tab > 0 {
-                ws.active_tab = ws.tabs.len() - 1;
-            }
-
-            let mut effects = vec![Effect::Disconnect {
-                name: conn_name.clone(),
-            }];
-            if let Some(next_conn) = ws.open_connections.first().cloned() {
-                ws.connection_name = next_conn.clone();
-                // Restore the connection's cached explorer tree when available;
-                // otherwise start fresh and fetch the root.
-                let cached = ws.explorer_cache.remove(&next_conn);
-                let needs_root = match cached {
-                    Some(explorer) => {
-                        ws.explorer = explorer;
-                        // A root that never reached `Loaded` (e.g. its fetch
-                        // was dropped by the connection switch) must refetch.
-                        ws.explorer.root.load_state != LoadState::Loaded
-                    }
-                    None => {
-                        ws.explorer = crate::state::ExplorerState::new(next_conn.clone());
-                        ws.explorer.root.load_state = LoadState::Loading;
-                        true
-                    }
-                };
-                if needs_root {
-                    effects.push(Effect::LoadChildren {
-                        connection_name: next_conn,
-                        path: vec![],
-                        name_path: vec![],
-                    });
-                }
-                state.set_notice(NoticeKind::Info, format!("Disconnected from {conn_name}"));
-            } else {
-                state.workspace = None;
-                state.screen = Screen::Connections;
-                state.focus = Focus::Explorer;
-                state.dialog = None;
-                state.set_notice(NoticeKind::Info, format!("Disconnected from {conn_name}"));
-            }
-            effects
+            disconnect_connection(state, &conn_name)
         }),
-        // ── Transaction Control ─────────────────────────────
-        Action::ToggleTransaction => Some({
+        // ── Mode control ────────────────────────────
+        Action::SetMode(target) => Some({
             let Some(ws) = &state.workspace else {
                 return Some(vec![]);
             };
             let conn = ws.active_connection().to_string();
-            if !db_caps(state, &conn).transactions {
+            let current = ws.mode_for(&conn);
+            if current == target {
                 state.set_notice(
                     NoticeKind::Info,
-                    "Transaction mode is not supported by this connection",
+                    format!("Already in {} mode", current.long_label()),
                 );
                 return Some(vec![]);
             }
-            let active = ws.in_transaction(&conn);
-            let (sql, target_active, msg) = if active {
-                ("COMMIT;", false, "Committing transaction…")
-            } else {
-                ("BEGIN;", true, "Starting transaction…")
-            };
-            state.set_notice(NoticeKind::Info, msg);
-            vec![Effect::ToggleTransaction {
-                connection_name: conn,
-                sql,
-                target_active,
-            }]
-        }),
-        Action::TransactionChanged {
-            connection_name,
-            active,
-            result,
-        } => Some({
-            match result {
-                Ok(msg) => {
-                    if let Some(ws) = &mut state.workspace {
-                        ws.set_transaction(&connection_name, active);
-                    }
-                    state.set_notice(NoticeKind::Success, format!("[{connection_name}] {msg}"));
-                }
-                Err(e) => {
-                    state.set_notice(NoticeKind::Error, format!("Transaction failed: {e}"));
-                }
+            let caps = db_caps(state, &conn);
+            // Config-pinned mode: the UI refuses any switch away from it.
+            let locked = state
+                .connections
+                .items
+                .iter()
+                .find(|c| c.name == conn)
+                .and_then(|c| c.locked_mode);
+            if locked == Some(current) {
+                state.set_notice(
+                    NoticeKind::Error,
+                    format!("Mode is locked to {} by config", current.long_label()),
+                );
+                return Some(vec![]);
             }
-            vec![]
+            // Replica: the server rejects writes, so stay read-only.
+            if target != crate::mode::DbMode::ReadOnly && caps.replica {
+                state.set_notice(
+                    NoticeKind::Error,
+                    "Connected to a replica — the server rejects writes (read-only)",
+                );
+                return Some(vec![]);
+            }
+            // Escalation to read-write always requires explicit confirmation.
+            if current == crate::mode::DbMode::ReadOnly && target == crate::mode::DbMode::ReadWrite
+            {
+                state.dialog = Some(Dialog::ModeSwitchConfirm { target });
+                return Some(vec![]);
+            }
+            let effects = apply_mode(state, &conn, current, target, caps.server_read_only);
+            state.set_notice(NoticeKind::Info, mode_notice(target));
+            if target == crate::mode::DbMode::ReadOnly && !caps.server_read_only {
+                state.set_notice(
+                    NoticeKind::Info,
+                    "Note: this driver has no server-side read-only enforcement — app-level guard only",
+                );
+            }
+            effects
+        }),
+        Action::ConfirmModeSwitch => Some({
+            let Some(Dialog::ModeSwitchConfirm { target }) = state.dialog.take() else {
+                return Some(vec![]);
+            };
+            let Some(ws) = &state.workspace else {
+                return Some(vec![]);
+            };
+            let conn = ws.active_connection().to_string();
+            let current = ws.mode_for(&conn);
+            let caps = db_caps(state, &conn);
+            let effects = apply_mode(state, &conn, current, target, caps.server_read_only);
+            state.set_notice(NoticeKind::Info, mode_notice(target));
+            effects
         }),
         // ── Connections & CRUD Dialogs ──────────────────────
         Action::ConnectionMove(d) => Some({

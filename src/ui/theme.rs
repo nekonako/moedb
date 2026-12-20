@@ -19,12 +19,12 @@ use ratatui::style::{Color, Modifier};
 // Selection is uniform everywhere: `fg(ACCENT)` + REVERSED renders as
 // accent background with the terminal's own background color as text —
 // a solid, theme-driven chip that never blends into the background.
-pub const FG: Color = Color::Reset;        // primary text (terminal default fg)
-pub const MUTED: Color = Color::DarkGray;  // secondary text / structure
-pub const ACCENT: Color = Color::Cyan;     // interaction: focus & selection
-pub const SUCCESS: Color = Color::Green;   // state: ok / connected
-pub const WARN: Color = Color::Yellow;     // state: pending / caution
-pub const ERROR: Color = Color::Red;       // state: failure
+pub const FG: Color = Color::Reset; // primary text (terminal default fg)
+pub const MUTED: Color = Color::DarkGray; // secondary text / structure
+pub const ACCENT: Color = Color::Cyan; // interaction: focus & selection
+pub const SUCCESS: Color = Color::Green; // state: ok / connected
+pub const WARN: Color = Color::Yellow; // state: pending / caution
+pub const ERROR: Color = Color::Red; // state: failure
 
 // Selection style token: pair with `fg(ACCENT)` — REVERSED swaps the two,
 // yielding accent background + terminal-background text on any theme.

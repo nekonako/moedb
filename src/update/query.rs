@@ -54,6 +54,34 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                 )
             };
 
+            // Mode guard: read-only connections refuse write statements
+            // (fail-closed classification; Redis uses its command whitelist).
+            let write = {
+                let mode = state
+                    .workspace
+                    .as_ref()
+                    .map(|w| w.mode_for(&conn))
+                    .unwrap_or(crate::mode::DbMode::ReadWrite);
+                let is_redis = state
+                    .workspace
+                    .as_ref()
+                    .map(|w| w.language == crate::database::QueryLanguage::RedisCli)
+                    .unwrap_or(false);
+                let write = if is_redis {
+                    !sql_safety::redis_command_is_read(&sql_to_run)
+                } else {
+                    sql_safety::classify_write(&sql_to_run).is_some()
+                };
+                if mode == crate::mode::DbMode::ReadOnly && write {
+                    state.set_notice(
+                        NoticeKind::Error,
+                        "Read-only mode blocks write statements — press W for read-write",
+                    );
+                    return Some(vec![]);
+                }
+                write
+            };
+
             state.record_global_history(&full_sql);
             let req_id = {
                 let ws = state.workspace.as_mut().unwrap();
@@ -86,6 +114,22 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                 }]);
             }
 
+            // Read-write mode wraps write statements in an automatic
+            // transaction (BEGIN … COMMIT, rolled back on failure) when the
+            // driver supports it. Plain reads run as-is. Drivers without
+            // transaction support (e.g. Redis) degrade to autocommit and
+            // say so, instead of silently pretending writes are atomic.
+            let tx_supported = db_caps(state, &conn).transactions;
+            let auto_tx = write && tx_supported;
+            if write && !tx_supported {
+                state.set_notice(
+                    NoticeKind::Info,
+                    format!(
+                        "{label} — driver has no transaction support, running without atomicity guarantee"
+                    ),
+                );
+            }
+
             if let Some(tab) = state
                 .workspace
                 .as_mut()
@@ -93,7 +137,9 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
             {
                 tab.viewer.begin();
             }
-            state.set_notice(NoticeKind::Info, label);
+            if !(write && !tx_supported) {
+                state.set_notice(NoticeKind::Info, label);
+            }
             vec![
                 Effect::SaveHistory {
                     entries: state.global_history.clone(),
@@ -104,6 +150,7 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                     tab_id,
                     request_id: req_id,
                     sql: sql_to_run,
+                    auto_tx,
                 },
             ]
         }),
@@ -128,12 +175,17 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
             } else {
                 return Some(vec![]);
             };
+            // Confirmed destructive SQL is always a write: run it inside an
+            // automatic transaction when the driver supports it.
+            let auto_tx = sql_safety::classify_write(&sql).is_some()
+                && db_caps(state, &connection_name).transactions;
             state.set_notice(NoticeKind::Info, "Executing confirmed SQL…");
             vec![Effect::RunQuery {
                 connection_name,
                 tab_id,
                 request_id: req_id,
                 sql,
+                auto_tx,
             }]
         }),
         Action::ExplainAnalyze => Some({
@@ -187,6 +239,18 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                     return Some(vec![]);
                 };
                 if tab.execution.status != QueryStatus::Executing {
+                    // Fallback: Ctrl+X should always dismiss a stuck results
+                    // spinner, even when no cancellable query is executing.
+                    if tab.viewer.loading {
+                        let tab_id = tab.id;
+                        if let Some(t) = state
+                            .workspace
+                            .as_mut()
+                            .and_then(|w| w.tab_by_id_mut(tab_id))
+                        {
+                            t.viewer.loading = false;
+                        }
+                    }
                     return Some(vec![]);
                 }
                 tab.connection_name.clone()

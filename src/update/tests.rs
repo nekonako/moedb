@@ -587,6 +587,8 @@ fn connect_index_on_open_connection_switches_without_network() {
     );
     state.connections.items.push(ConnectionConfig {
         name: "local".into(),
+        default_mode: None,
+        locked_mode: None,
         database: DatabaseConfig::Postgres(PgParams {
             host: "localhost".into(),
             port: 5432,
@@ -670,24 +672,6 @@ fn notice_contains(state: &State, needle: &str) -> bool {
         .notice
         .as_ref()
         .is_some_and(|n| n.message.contains(needle))
-}
-
-#[test]
-fn transaction_mode_gated_without_capability() {
-    let mut state = test_state();
-    connect_with_caps(&mut state, DbCapabilities::default());
-    let effects = update(&mut state, Action::ToggleTransaction);
-    assert!(effects.is_empty());
-    assert!(notice_contains(&state, "not supported"));
-
-    let mut pg = test_state();
-    connect_with_caps(&mut pg, DbCapabilities::POSTGRES);
-    let effects = update(&mut pg, Action::ToggleTransaction);
-    assert!(
-        effects
-            .iter()
-            .any(|e| matches!(e, Effect::ToggleTransaction { .. }))
-    );
 }
 
 #[test]
@@ -827,4 +811,227 @@ fn redis_db_field_validated_and_driver_row_not_typed() {
         crate::state::connections::FormDriver::Postgres
     ));
     assert_eq!(form.fields[2], "5432");
+}
+
+// ---------- Phase 1: DB mode guards ----------
+
+fn mode_of(state: &State, conn: &str) -> crate::mode::DbMode {
+    state
+        .workspace
+        .as_ref()
+        .unwrap()
+        .mode_for(conn)
+}
+
+fn set_editor(state: &mut State, sql: &str) {
+    state
+        .workspace
+        .as_mut()
+        .unwrap()
+        .active_mut()
+        .unwrap()
+        .editor
+        .set_text(sql);
+}
+
+#[test]
+fn read_only_mode_blocks_writes_and_allows_reads() {
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::POSTGRES);
+    update(&mut state, Action::NewQueryTab);
+    // Downgrade RW -> RO applies directly (no confirmation needed).
+    let _ = update(&mut state, Action::SetMode(crate::mode::DbMode::ReadOnly));
+    assert_eq!(mode_of(&state, "local"), crate::mode::DbMode::ReadOnly);
+
+    // Reads still execute.
+    set_editor(&mut state, "SELECT 1;");
+    let effects = update(&mut state, Action::ExecuteQuery { run_all: false });
+    assert!(effects.iter().any(|e| matches!(e, Effect::RunQuery { .. })));
+
+    // Writes are refused at the effect layer with an error notice.
+    set_editor(&mut state, "INSERT INTO t VALUES (1);");
+    let effects = update(&mut state, Action::ExecuteQuery { run_all: false });
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::RunQuery { .. })),
+        "read-only mode must not spawn a query effect"
+    );
+    assert!(notice_contains(&state, "Read-only"));
+}
+
+#[test]
+fn read_only_to_read_write_requires_confirmation() {
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::POSTGRES);
+    update(&mut state, Action::NewQueryTab);
+    let _ = update(&mut state, Action::SetMode(crate::mode::DbMode::ReadOnly));
+
+    // Escalation only opens a confirmation dialog; the mode stays RO.
+    let _ = update(&mut state, Action::SetMode(crate::mode::DbMode::ReadWrite));
+    let Some(Dialog::ModeSwitchConfirm { target, .. }) = &state.dialog else {
+        panic!("expected ModeSwitchConfirm dialog");
+    };
+    assert_eq!(*target, crate::mode::DbMode::ReadWrite);
+    assert_eq!(mode_of(&state, "local"), crate::mode::DbMode::ReadOnly);
+
+    // INSERT stays blocked while the confirmation is pending.
+    set_editor(&mut state, "INSERT INTO t VALUES (1);");
+    let effects = update(&mut state, Action::ExecuteQuery { run_all: false });
+    assert!(!effects.iter().any(|e| matches!(e, Effect::RunQuery { .. })));
+
+    // Confirming applies the switch and writes go through.
+    let _ = update(&mut state, Action::ConfirmModeSwitch);
+    assert_eq!(mode_of(&state, "local"), crate::mode::DbMode::ReadWrite);
+    let effects = update(&mut state, Action::ExecuteQuery { run_all: false });
+    assert!(effects.iter().any(|e| matches!(e, Effect::RunQuery { .. })));
+}
+
+#[test]
+fn read_only_blocks_row_edit_submit() {
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::POSTGRES);
+    update(&mut state, Action::NewQueryTab);
+    let _ = update(&mut state, Action::SetMode(crate::mode::DbMode::ReadOnly));
+    let tab_id = state.workspace.as_ref().unwrap().active().unwrap().id;
+    state
+        .workspace
+        .as_mut()
+        .unwrap()
+        .active_mut()
+        .unwrap()
+        .preview_path = Some(vec!["public".into(), "users".into()]);
+
+    state.dialog = Some(Dialog::EditCell {
+        tab_id,
+        schema: "public".into(),
+        table: "users".into(),
+        column: "name".into(),
+        pg_type: "text".into(),
+        value: "x".into(),
+        is_null: false,
+        pk_conditions: vec![("id".into(), "1".into())],
+    });
+    let effects = update(&mut state, Action::EditCellSubmit);
+    assert!(effects.is_empty(), "RO mode must not submit a row edit");
+    assert!(notice_contains(&state, "row edits"));
+    assert!(
+        !state
+            .workspace
+            .as_ref()
+            .unwrap()
+            .active()
+            .unwrap()
+            .viewer
+            .loading,
+        "a refused RO edit must not leave the results spinner stuck"
+    );
+
+    // RW mode submits the DML effect (escalation needs confirmation).
+    let _ = update(&mut state, Action::SetMode(crate::mode::DbMode::ReadWrite));
+    let _ = update(&mut state, Action::ConfirmModeSwitch);
+    state.dialog = Some(Dialog::EditCell {
+        tab_id,
+        schema: "public".into(),
+        table: "users".into(),
+        column: "name".into(),
+        pg_type: "text".into(),
+        value: "x".into(),
+        is_null: false,
+        pk_conditions: vec![("id".into(), "1".into())],
+    });
+    let effects = update(&mut state, Action::EditCellSubmit);
+    assert!(effects
+        .iter()
+        .any(|e| matches!(e, Effect::RunDmlAndRefresh { .. })));
+}
+
+#[test]
+fn read_only_blocks_row_delete_confirm() {
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::POSTGRES);
+    update(&mut state, Action::NewQueryTab);
+    let _ = update(&mut state, Action::SetMode(crate::mode::DbMode::ReadOnly));
+    let tab_id = state.workspace.as_ref().unwrap().active().unwrap().id;
+    state
+        .workspace
+        .as_mut()
+        .unwrap()
+        .active_mut()
+        .unwrap()
+        .preview_path = Some(vec!["public".into(), "users".into()]);
+    state.dialog = Some(Dialog::DeleteRowConfirm {
+        tab_id,
+        sql: "DELETE FROM public.users WHERE id = 1".into(),
+    });
+    let effects = update(&mut state, Action::DeleteRowConfirm);
+    assert!(effects.is_empty(), "RO mode must not delete a row");
+    assert!(notice_contains(&state, "row deletion"));
+    assert!(
+        !state
+            .workspace
+            .as_ref()
+            .unwrap()
+            .active()
+            .unwrap()
+            .viewer
+            .loading,
+        "a refused RO delete must not leave the results spinner stuck"
+    );
+}
+
+#[test]
+fn cancel_query_dismisses_stuck_results_spinner() {
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::POSTGRES);
+    update(&mut state, Action::NewQueryTab);
+    {
+        let tab = state.workspace.as_mut().unwrap().active_mut().unwrap();
+        tab.viewer.begin();
+        assert!(tab.viewer.loading);
+    }
+    // No cancellable query is executing, but Ctrl+X must still clear the
+    // spinner instead of leaving the UI stuck on "Loading…".
+    let effects = update(&mut state, Action::CancelQuery);
+    assert!(effects.is_empty());
+    assert!(
+        !state
+            .workspace
+            .as_ref()
+            .unwrap()
+            .active()
+            .unwrap()
+            .viewer
+            .loading,
+        "CancelQuery must dismiss a stuck results spinner"
+    );
+}
+
+
+#[test]
+fn redis_read_only_guard_uses_command_whitelist() {
+    let mut state = test_state();
+    update(
+        &mut state,
+        Action::Connected {
+            name: "cache".into(),
+            language: QueryLanguage::RedisCli,
+            caps: DbCapabilities::default(),
+        },
+    );
+    update(&mut state, Action::NewQueryTab);
+    let _ = update(&mut state, Action::SetMode(crate::mode::DbMode::ReadOnly));
+    assert_eq!(mode_of(&state, "cache"), crate::mode::DbMode::ReadOnly);
+
+    // Whitelisted reads execute.
+    set_editor(&mut state, "GET mykey");
+    let effects = update(&mut state, Action::ExecuteQuery { run_all: false });
+    assert!(effects.iter().any(|e| matches!(e, Effect::RunQuery { .. })));
+
+    // Non-whitelisted commands are treated as writes and blocked.
+    set_editor(&mut state, "SET k v");
+    let effects = update(&mut state, Action::ExecuteQuery { run_all: false });
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::RunQuery { .. })),
+        "read-only Redis must not spawn a command effect"
+    );
+    assert!(notice_contains(&state, "Read-only"));
 }
