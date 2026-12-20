@@ -9,6 +9,9 @@ pub enum SplitDrag {
     EditorHeight,
 }
 
+/// Input event for `update()`. `Clone` is required by the per-domain
+/// routing chain in `update()`, which hands each handler its own copy.
+#[derive(Clone)]
 pub enum Action {
     Quit,
     Tick,

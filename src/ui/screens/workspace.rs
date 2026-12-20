@@ -17,10 +17,14 @@ use crate::{
 
 #[derive(Default)]
 pub struct WorkspaceRects {
+    pub header: Option<Rect>,
     pub explorer: Option<Rect>,
     pub tabs: Option<Rect>,
     pub editor: Option<Rect>,
     pub results: Option<Rect>,
+    /// Welcome/hints panel area, only set when there is no active tab.
+    pub landing: Option<Rect>,
+    pub statusbar: Option<Rect>,
 }
 
 /// Shared pure layout computation used by both rendering and mouse hit-testing.
@@ -38,6 +42,8 @@ pub fn compute_layout(area: Rect, state: &State) -> WorkspaceRects {
             Constraint::Length(1),
         ])
         .split(area);
+    rects.header = Some(layout[0]);
+    rects.statusbar = Some(layout[2]);
 
     let main_area = if ws.zoomed && state.focus == Focus::Explorer {
         rects.explorer = Some(layout[1]);
@@ -61,6 +67,8 @@ pub fn compute_layout(area: Rect, state: &State) -> WorkspaceRects {
     rects.tabs = Some(right[0]);
 
     let Some(tab) = ws.active() else {
+        // No tab open: the body below the tab strip is the landing panel.
+        rects.landing = Some(right[1]);
         return rects;
     };
 
@@ -94,14 +102,7 @@ pub fn render(frame: &mut Frame, state: &State) {
         return;
     };
 
-    let layout = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(1),
-            Constraint::Min(5),
-            Constraint::Length(1),
-        ])
-        .split(frame.area());
+    let rects = compute_layout(frame.area(), state);
 
     let active_conn = ws.active_connection();
     let tx_badge = if ws.in_transaction(active_conn) {
@@ -128,9 +129,9 @@ pub fn render(frame: &mut Frame, state: &State) {
     }
     right_parts.push("Ctrl+K palette · ? help".into());
     let right = right_parts.join(" · ");
-    header(frame, layout[0], &left, Some(&right));
-
-    let rects = compute_layout(frame.area(), state);
+    if let Some(header_area) = rects.header {
+        header(frame, header_area, &left, Some(&right));
+    }
 
     if let Some(explorer_area) = rects.explorer {
         views::explorer::render(frame, explorer_area, state);
@@ -141,20 +142,9 @@ pub fn render(frame: &mut Frame, state: &State) {
 
     match (rects.editor, rects.results, ws.active()) {
         (None, None, None) => {
-            let main_area = if ws.zoomed || !ws.show_explorer {
-                layout[1]
-            } else {
-                let sidebar_w = (u64::from(layout[1].width) * u64::from(ws.explorer_pct) / 100) as u16;
-                Layout::default()
-                    .direction(Direction::Horizontal)
-                    .constraints([Constraint::Length(sidebar_w), Constraint::Min(30)])
-                    .split(layout[1])[1]
+            let Some(landing) = rects.landing else {
+                return;
             };
-            let right = Layout::default()
-                .direction(Direction::Vertical)
-                .constraints([Constraint::Length(1), Constraint::Min(3)])
-                .split(main_area);
-
             let lines = vec![
                 Line::from(""),
                 Line::from(Span::styled(
@@ -173,7 +163,7 @@ pub fn render(frame: &mut Frame, state: &State) {
             ];
             frame.render_widget(
                 Paragraph::new(lines).block(panel_block("Workspace", false)),
-                right[1],
+                landing,
             );
         }
         (editor_area, results_area, Some(tab)) => {
@@ -197,7 +187,9 @@ pub fn render(frame: &mut Frame, state: &State) {
         _ => {}
     }
 
-    views::statusbar::render(frame, layout[2], state);
+    if let Some(statusbar_area) = rects.statusbar {
+        views::statusbar::render(frame, statusbar_area, state);
+    }
 }
 
 fn hint_line<'a>(key: &'a str, desc: &'a str) -> Line<'a> {

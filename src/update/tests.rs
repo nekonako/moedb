@@ -1,0 +1,830 @@
+use std::path::PathBuf;
+
+use super::*;
+use crate::action::SplitDrag;
+use crate::config::{Config, ConnectionConfig, DatabaseConfig, PgParams};
+use crate::database::value::Column;
+use crate::database::{Node, QueryLanguage, QueryResult, ResultView, Value};
+use crate::state::workspace::{EDITOR_PCT_RANGE, EXPLORER_PCT_RANGE};
+use crate::state::{Dialog, NoticeKind, Screen};
+
+fn test_state() -> State {
+    State::new(
+        &Config::default(),
+        PathBuf::from("/tmp/dbx-test.toml"),
+        PathBuf::from("/tmp/dbx-hist.toml"),
+        PathBuf::from("/tmp/dbx-saved.toml"),
+        vec![],
+        vec![],
+    )
+}
+
+#[test]
+fn resize_explorer_and_editor_pct_clamp() {
+    let mut state = test_state();
+    state.workspace = Some(WorkspaceState::new("local", QueryLanguage::Sql));
+
+    update(&mut state, Action::ResizeExplorer(100));
+    let ws = state.workspace.as_ref().unwrap();
+    assert_eq!(ws.explorer_pct, EXPLORER_PCT_RANGE.1);
+
+    update(&mut state, Action::ResizeExplorer(-100));
+    let ws = state.workspace.as_ref().unwrap();
+    assert_eq!(ws.explorer_pct, EXPLORER_PCT_RANGE.0);
+
+    update(&mut state, Action::ResizeEditor(-100));
+    let ws = state.workspace.as_ref().unwrap();
+    assert_eq!(ws.editor_pct, EDITOR_PCT_RANGE.0);
+}
+
+#[test]
+fn split_drag_follows_active_target() {
+    let mut state = test_state();
+    state.workspace = Some(WorkspaceState::new("local", QueryLanguage::Sql));
+
+    // Drag moves without an active drag target are ignored.
+    update(&mut state, Action::SplitDragMove(30));
+    let ws = state.workspace.as_ref().unwrap();
+    assert_eq!(ws.explorer_pct, 15);
+
+    update(&mut state, Action::BeginSplitDrag(SplitDrag::ExplorerWidth));
+    update(&mut state, Action::SplitDragMove(42));
+    let ws = state.workspace.as_ref().unwrap();
+    assert_eq!(ws.explorer_pct, 42);
+    assert_eq!(ws.editor_pct, 40);
+
+    // Ending the drag clears the target and further moves do nothing.
+    update(&mut state, Action::EndSplitDrag);
+    assert!(state.drag_split.is_none());
+    update(&mut state, Action::SplitDragMove(10));
+    let ws = state.workspace.as_ref().unwrap();
+    assert_eq!(ws.explorer_pct, 42);
+    assert_eq!(ws.editor_pct, 40);
+}
+
+#[test]
+fn connect_failed_sets_error_notice() {
+    let mut state = test_state();
+    update(
+        &mut state,
+        Action::ConnectFailed {
+            name: "prod".into(),
+            error: "password auth failed".into(),
+        },
+    );
+    let notice = state.notice.expect("error notice should be set");
+    assert_eq!(notice.kind, NoticeKind::Error);
+    assert!(notice.message.contains("password auth failed"));
+    assert!(state.connections.connecting.is_none());
+}
+
+#[test]
+fn destructive_sql_opens_confirmation_dialog_instead_of_running() {
+    let mut state = test_state();
+    update(
+        &mut state,
+        Action::Connected {
+            name: "local".into(),
+            language: QueryLanguage::Sql,
+            caps: DbCapabilities::POSTGRES,
+        },
+    );
+    update(&mut state, Action::NewQueryTab);
+    state
+        .workspace
+        .as_mut()
+        .unwrap()
+        .active_mut()
+        .unwrap()
+        .editor
+        .set_text("DELETE FROM users;");
+    let effects = update(&mut state, Action::ExecuteQuery { run_all: false });
+    assert!(matches!(
+        state.dialog,
+        Some(Dialog::ConfirmDestructiveSql { .. })
+    ));
+    assert!(!effects.iter().any(|e| matches!(e, Effect::RunQuery { .. })));
+}
+
+#[test]
+fn stale_async_query_response_is_ignored() {
+    let mut state = test_state();
+    update(
+        &mut state,
+        Action::Connected {
+            name: "local".into(),
+            language: QueryLanguage::Sql,
+            caps: DbCapabilities::POSTGRES,
+        },
+    );
+    update(&mut state, Action::NewQueryTab);
+    let ws = state.workspace.as_mut().unwrap();
+    let tab = ws.active_mut().unwrap();
+    tab.editor.set_text("SELECT 1");
+    let tab_id = tab.id;
+    let _ = update(&mut state, Action::ExecuteQuery { run_all: false });
+    let req1 = state
+        .workspace
+        .as_ref()
+        .unwrap()
+        .active()
+        .unwrap()
+        .execution
+        .request_id;
+    let _ = update(&mut state, Action::ExecuteQuery { run_all: false });
+    let req2 = state
+        .workspace
+        .as_ref()
+        .unwrap()
+        .active()
+        .unwrap()
+        .execution
+        .request_id;
+    assert_ne!(req1, req2);
+
+    update(
+        &mut state,
+        Action::QueryFinished {
+            tab_id,
+            request_id: req1,
+            result: Ok(ResultView::Text("STALE".into())),
+            cancelled: false,
+            duration_ms: 5,
+        },
+    );
+    assert!(
+        state
+            .workspace
+            .as_ref()
+            .unwrap()
+            .active()
+            .unwrap()
+            .viewer
+            .view
+            .is_none()
+    );
+
+    update(
+        &mut state,
+        Action::QueryFinished {
+            tab_id,
+            request_id: req2,
+            result: Ok(ResultView::Text("FRESH".into())),
+            cancelled: false,
+            duration_ms: 7,
+        },
+    );
+    match state
+        .workspace
+        .as_ref()
+        .unwrap()
+        .active()
+        .unwrap()
+        .viewer
+        .view
+        .as_ref()
+        .unwrap()
+    {
+        ResultView::Text(t) => assert_eq!(t, "FRESH"),
+        _ => panic!("expected text view"),
+    }
+}
+
+#[test]
+fn preview_loaded_preserves_has_more_and_targets_original_tab() {
+    let mut state = test_state();
+    update(
+        &mut state,
+        Action::Connected {
+            name: "local".into(),
+            language: QueryLanguage::Sql,
+            caps: DbCapabilities::POSTGRES,
+        },
+    );
+    update(
+        &mut state,
+        Action::ChildrenLoaded {
+            connection_name: "local".into(),
+            path: vec![],
+            name_path: vec![],
+            children: vec![Node::schema("public")],
+        },
+    );
+    update(
+        &mut state,
+        Action::ChildrenLoaded {
+            connection_name: "local".into(),
+            path: vec![0],
+            name_path: vec!["public".into()],
+            children: vec![Node::table("users", None)],
+        },
+    );
+    state.workspace.as_mut().unwrap().explorer.selected = vec![0, 0];
+    let effects = update(&mut state, Action::OpenPreview);
+    let (tab_id, req_id) = match &effects[0] {
+        Effect::LoadPreview {
+            tab_id, request_id, ..
+        } => (*tab_id, *request_id),
+        _ => panic!("expected LoadPreview effect"),
+    };
+
+    update(&mut state, Action::NewQueryTab);
+
+    let grid = QueryResult {
+        columns: vec![Column {
+            name: "id".into(),
+            data_type: "int4".into(),
+        }],
+        rows: vec![vec![Value::Integer(1)]],
+        affected_rows: 0,
+        has_more: true,
+        primary_keys: vec!["id".into()],
+        foreign_keys: vec![],
+    };
+    update(
+        &mut state,
+        Action::PreviewLoaded {
+            tab_id,
+            request_id: req_id,
+            result: Ok(grid),
+        },
+    );
+
+    let ws = state.workspace.as_ref().unwrap();
+    assert!(ws.active().unwrap().viewer.view.is_none());
+    assert!(ws.tabs[0].viewer.has_more);
+    assert_eq!(ws.tabs[0].viewer.row_count(), 1);
+}
+
+#[test]
+fn connection_form_validates_and_saves() {
+    let mut state = test_state();
+    update(&mut state, Action::OpenNewConnection);
+    update(&mut state, Action::FormSubmit);
+    match state.dialog.as_ref().unwrap() {
+        Dialog::ConnectionForm(form) => assert!(form.error.is_some()),
+        _ => panic!("expected ConnectionForm"),
+    }
+
+    for ch in "local-pg".chars() {
+        update(&mut state, Action::FormChar(ch));
+    }
+    let effects = update(&mut state, Action::FormSubmit);
+    assert!(state.dialog.is_none());
+    assert_eq!(state.connections.items.len(), 1);
+    assert!(matches!(effects.first(), Some(Effect::SaveConfig { .. })));
+}
+
+// ── SQL autocomplete integration ───────────────────────────────────
+
+fn editor_state() -> State {
+    let mut state = test_state();
+    update(
+        &mut state,
+        Action::Connected {
+            name: "local".into(),
+            language: QueryLanguage::Sql,
+            caps: DbCapabilities::POSTGRES,
+        },
+    );
+    update(&mut state, Action::NewQueryTab);
+    state
+}
+
+fn type_text(state: &mut State, text: &str) -> Vec<Effect> {
+    let mut effects = vec![];
+    for ch in text.chars() {
+        effects.extend(update(state, Action::EditorChar(ch)));
+    }
+    effects
+}
+
+fn seed_cache(state: &mut State) {
+    let ws = state.workspace.as_mut().unwrap();
+    ws.schema_cache.set_tables(
+        "public",
+        vec![("users".to_string(), false), ("orders".to_string(), false)],
+    );
+}
+
+#[test]
+fn toggle_completion_opens_and_closes_popup() {
+    let mut state = editor_state();
+    update(&mut state, Action::ToggleCompletion);
+    assert!(state.workspace.as_ref().unwrap().completion.active);
+    assert!(
+        !state
+            .workspace
+            .as_ref()
+            .unwrap()
+            .completion
+            .items
+            .is_empty()
+    );
+    update(&mut state, Action::ToggleCompletion);
+    assert!(!state.workspace.as_ref().unwrap().completion.active);
+}
+
+#[test]
+fn typing_from_completes_cached_tables() {
+    let mut state = editor_state();
+    seed_cache(&mut state);
+    type_text(&mut state, "SELECT * FROM us");
+    let ws = state.workspace.as_ref().unwrap();
+    assert!(ws.completion.active);
+    assert!(
+        ws.completion
+            .items
+            .iter()
+            .any(|i| i.kind == completion::CompletionKind::Table && i.label == "users")
+    );
+}
+
+#[test]
+fn dot_qualifier_fetches_columns_and_completes_them() {
+    let mut state = editor_state();
+    seed_cache(&mut state);
+    let effects = type_text(&mut state, "SELECT * FROM public.users.");
+    assert!(effects.iter().any(|e| matches!(
+        e,
+        Effect::LoadSchemaPath { name_path, .. }
+            if name_path == &["public".to_string(), "users".to_string()]
+    )));
+    update(
+        &mut state,
+        Action::ColumnsLoaded {
+            connection_name: "local".into(),
+            name_path: vec!["public".into(), "users".into()],
+            children: vec![Node::column("id", "int8"), Node::column("email", "text")],
+        },
+    );
+    let ws = state.workspace.as_ref().unwrap();
+    assert!(
+        ws.completion
+            .items
+            .iter()
+            .any(|i| i.kind == completion::CompletionKind::Column && i.label == "email")
+    );
+    assert!(
+        !ws.completion
+            .is_fetching(&["public".to_string(), "users".to_string()])
+    );
+}
+
+#[test]
+fn accept_inserts_selected_item() {
+    let mut state = editor_state();
+    type_text(&mut state, "SEL");
+    assert!(state.workspace.as_ref().unwrap().completion.active);
+    update(&mut state, Action::CompletionAccept);
+    let ws = state.workspace.as_ref().unwrap();
+    assert_eq!(ws.active().unwrap().editor.lines[0], "SELECT");
+    assert!(!ws.completion.active);
+}
+
+#[test]
+fn esc_closes_popup_and_extensions_stay_dismissed() {
+    let mut state = editor_state();
+    seed_cache(&mut state);
+    type_text(&mut state, "SELECT * FROM us");
+    assert!(state.workspace.as_ref().unwrap().completion.active);
+    update(&mut state, Action::CompletionClose);
+    assert!(!state.workspace.as_ref().unwrap().completion.active);
+    // Extending the dismissed word keeps the popup closed (no reopen spam).
+    type_text(&mut state, "e");
+    type_text(&mut state, "r");
+    assert!(!state.workspace.as_ref().unwrap().completion.active);
+    // Backspacing off the dismissed word and typing a fresh one reopens.
+    update(&mut state, Action::EditorBackspace);
+    update(&mut state, Action::EditorBackspace);
+    update(&mut state, Action::EditorBackspace);
+    type_text(&mut state, "or");
+    assert!(state.workspace.as_ref().unwrap().completion.active);
+}
+
+#[test]
+fn editor_undo_redo_roundtrip() {
+    let mut state = editor_state();
+    type_text(&mut state, "SELECT 1;");
+    update(&mut state, Action::EditorUndo);
+    assert_eq!(
+        state
+            .workspace
+            .as_ref()
+            .unwrap()
+            .active()
+            .unwrap()
+            .editor
+            .text(),
+        ""
+    );
+    update(&mut state, Action::EditorRedo);
+    assert_eq!(
+        state
+            .workspace
+            .as_ref()
+            .unwrap()
+            .active()
+            .unwrap()
+            .editor
+            .text(),
+        "SELECT 1;"
+    );
+    // Undo at the empty buffer is a no-op and must not panic.
+    update(&mut state, Action::EditorUndo);
+    update(&mut state, Action::EditorUndo);
+    assert_eq!(
+        state
+            .workspace
+            .as_ref()
+            .unwrap()
+            .active()
+            .unwrap()
+            .editor
+            .text(),
+        ""
+    );
+}
+
+#[test]
+fn editor_undo_redo_follows_keymap() {
+    use crate::keymap::map;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut state = editor_state();
+    state.focus = Focus::Editor;
+    let ctrl = KeyModifiers::CONTROL;
+    let actions = map(&state, KeyEvent::new(KeyCode::Char('z'), ctrl));
+    assert!(matches!(actions.as_slice(), [Action::EditorUndo]));
+    let actions = map(&state, KeyEvent::new(KeyCode::Char('y'), ctrl));
+    assert!(matches!(actions.as_slice(), [Action::EditorRedo]));
+}
+
+#[test]
+fn children_loaded_populates_schema_cache() {
+    let mut state = editor_state();
+    update(
+        &mut state,
+        Action::ChildrenLoaded {
+            connection_name: "local".into(),
+            path: vec![],
+            name_path: vec![],
+            children: vec![Node::schema("public")],
+        },
+    );
+    update(
+        &mut state,
+        Action::ChildrenLoaded {
+            connection_name: "local".into(),
+            path: vec![0],
+            name_path: vec!["public".into()],
+            children: vec![Node::table("users", None)],
+        },
+    );
+    let ws = state.workspace.as_ref().unwrap();
+    assert!(ws.schema_cache.has_schema("public"));
+    assert!(ws.schema_cache.table("public", "users").is_some());
+}
+
+// ── Multi-connection switching ──────────────────────────
+
+#[test]
+fn switching_connection_preserves_explorer_tree_and_schema_cache() {
+    let mut state = test_state();
+    update(
+        &mut state,
+        Action::Connected {
+            name: "local".into(),
+            language: QueryLanguage::Sql,
+            caps: DbCapabilities::POSTGRES,
+        },
+    );
+    update(
+        &mut state,
+        Action::ChildrenLoaded {
+            connection_name: "local".into(),
+            path: vec![],
+            name_path: vec![],
+            children: vec![Node::schema("public")],
+        },
+    );
+    let effects = update(
+        &mut state,
+        Action::Connected {
+            name: "prod".into(),
+            language: QueryLanguage::Sql,
+            caps: DbCapabilities::POSTGRES,
+        },
+    );
+    // Fresh connection must fetch its root.
+    assert!(effects.iter().any(|e| matches!(
+        e,
+        Effect::LoadChildren { connection_name, .. } if connection_name == "prod"
+    )));
+
+    // Switch back: cached tree + schema cache restored, no re-fetch.
+    let effects = update(
+        &mut state,
+        Action::SwitchConnection {
+            name: "local".into(),
+        },
+    );
+    assert!(
+        !effects
+            .iter()
+            .any(|e| matches!(e, Effect::LoadChildren { .. }))
+    );
+    let ws = state.workspace.as_ref().unwrap();
+    assert_eq!(ws.connection_name, "local");
+    assert_eq!(ws.explorer.root.load_state, LoadState::Loaded);
+    assert_eq!(ws.explorer.root.children.len(), 1);
+    assert!(ws.schema_cache.has_schema("public"));
+
+    // Switching to prod again re-fetches its (still unknown) root.
+    let effects = update(
+        &mut state,
+        Action::SwitchConnection {
+            name: "prod".into(),
+        },
+    );
+    assert!(effects.iter().any(|e| matches!(
+        e,
+        Effect::LoadChildren { connection_name, .. } if connection_name == "prod"
+    )));
+}
+
+#[test]
+fn cycle_connection_wraps_between_open_connections() {
+    let mut state = test_state();
+    for name in ["local", "prod"] {
+        update(
+            &mut state,
+            Action::Connected {
+                name: name.into(),
+                language: QueryLanguage::Sql,
+                caps: DbCapabilities::POSTGRES,
+            },
+        );
+    }
+    assert_eq!(state.workspace.as_ref().unwrap().connection_name, "prod");
+    update(&mut state, Action::CycleConnection(1));
+    assert_eq!(state.workspace.as_ref().unwrap().connection_name, "local");
+    update(&mut state, Action::CycleConnection(1));
+    assert_eq!(state.workspace.as_ref().unwrap().connection_name, "prod");
+    update(&mut state, Action::CycleConnection(-1));
+    assert_eq!(state.workspace.as_ref().unwrap().connection_name, "local");
+}
+
+#[test]
+fn connect_index_on_open_connection_switches_without_network() {
+    let mut state = test_state();
+    update(
+        &mut state,
+        Action::Connected {
+            name: "local".into(),
+            language: QueryLanguage::Sql,
+            caps: DbCapabilities::POSTGRES,
+        },
+    );
+    state.connections.items.push(ConnectionConfig {
+        name: "local".into(),
+        database: DatabaseConfig::Postgres(PgParams {
+            host: "localhost".into(),
+            port: 5432,
+            db_name: "dbx".into(),
+            username: "neko".into(),
+            password: String::new(),
+        }),
+    });
+    state.connections.selected = 0;
+    state.screen = Screen::Connections;
+    let effects = update(&mut state, Action::ConnectIndex(0));
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::Connect { .. })),
+        "already-open connection must switch locally, not reconnect"
+    );
+    assert!(matches!(state.screen, Screen::Workspace));
+    assert_eq!(state.workspace.as_ref().unwrap().connection_name, "local");
+    assert!(state.connections.connecting.is_none());
+}
+
+#[test]
+fn disconnect_clears_connection_cache() {
+    let mut state = test_state();
+    update(
+        &mut state,
+        Action::Connected {
+            name: "local".into(),
+            language: QueryLanguage::Sql,
+            caps: DbCapabilities::POSTGRES,
+        },
+    );
+    update(
+        &mut state,
+        Action::Connected {
+            name: "prod".into(),
+            language: QueryLanguage::Sql,
+            caps: DbCapabilities::POSTGRES,
+        },
+    );
+    update(
+        &mut state,
+        Action::SwitchConnection {
+            name: "prod".into(),
+        },
+    );
+    update(&mut state, Action::Disconnect);
+    let ws = state.workspace.as_ref().unwrap();
+    assert_eq!(ws.connection_name, "local");
+    assert!(!ws.open_connections.contains(&"prod".to_string()));
+    assert!(!ws.explorer_cache.contains_key("prod"));
+    assert!(!ws.schema_caches.contains_key("prod"));
+    assert!(!ws.caps.contains_key("prod"));
+}
+
+fn connect_with_caps(state: &mut State, caps: DbCapabilities) {
+    update(
+        state,
+        Action::Connected {
+            name: "local".into(),
+            language: QueryLanguage::Sql,
+            caps,
+        },
+    );
+}
+
+#[test]
+fn cancel_capability_is_opt_in() {
+    const { assert!(DbCapabilities::POSTGRES.cancel) };
+    assert!(!DbCapabilities::default().cancel);
+
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::default());
+    // Redis-like drivers must not promise cancellation.
+    assert!(!db_caps(&state, "local").cancel);
+    // Unknown connections degrade to all-false.
+    assert!(!db_caps(&state, "nope").cancel);
+}
+
+fn notice_contains(state: &State, needle: &str) -> bool {
+    state
+        .notice
+        .as_ref()
+        .is_some_and(|n| n.message.contains(needle))
+}
+
+#[test]
+fn transaction_mode_gated_without_capability() {
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::default());
+    let effects = update(&mut state, Action::ToggleTransaction);
+    assert!(effects.is_empty());
+    assert!(notice_contains(&state, "not supported"));
+
+    let mut pg = test_state();
+    connect_with_caps(&mut pg, DbCapabilities::POSTGRES);
+    let effects = update(&mut pg, Action::ToggleTransaction);
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::ToggleTransaction { .. }))
+    );
+}
+
+#[test]
+fn explain_analyze_gated_without_capability() {
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::default());
+    update(&mut state, Action::NewQueryTab);
+    state
+        .workspace
+        .as_mut()
+        .unwrap()
+        .active_mut()
+        .unwrap()
+        .editor
+        .set_text("SELECT 1;");
+    let effects = update(&mut state, Action::ExplainAnalyze);
+    assert!(effects.is_empty());
+    assert!(notice_contains(&state, "EXPLAIN ANALYZE"));
+}
+
+#[test]
+fn run_all_gated_without_multi_statement_capability() {
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::default());
+    update(&mut state, Action::NewQueryTab);
+    state
+        .workspace
+        .as_mut()
+        .unwrap()
+        .active_mut()
+        .unwrap()
+        .editor
+        .set_text("SELECT 1;\nSELECT 2;");
+    let effects = update(&mut state, Action::ExecuteQuery { run_all: true });
+    assert!(effects.is_empty());
+    assert!(notice_contains(&state, "multi-statement"));
+    // Single-statement execution must keep working on capped connections.
+    let effects = update(&mut state, Action::ExecuteQuery { run_all: false });
+    assert!(effects.iter().any(|e| matches!(e, Effect::RunQuery { .. })));
+}
+
+#[test]
+fn sql_guards_skipped_without_capability() {
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::default());
+    update(&mut state, Action::NewQueryTab);
+    state
+        .workspace
+        .as_mut()
+        .unwrap()
+        .active_mut()
+        .unwrap()
+        .editor
+        .set_text("DELETE FROM users;");
+    let effects = update(&mut state, Action::ExecuteQuery { run_all: false });
+    assert!(!matches!(
+        state.dialog,
+        Some(Dialog::ConfirmDestructiveSql { .. })
+    ));
+    assert!(effects.iter().any(|e| matches!(e, Effect::RunQuery { .. })));
+}
+
+#[test]
+fn row_editing_and_fk_jump_gated_without_capability() {
+    let mut state = test_state();
+    connect_with_caps(&mut state, DbCapabilities::default());
+    let effects = update(&mut state, Action::OpenEditCell);
+    assert!(effects.is_empty());
+    assert!(notice_contains(&state, "not supported"));
+    let effects = update(&mut state, Action::OpenDeleteRow);
+    assert!(effects.is_empty());
+    let effects = update(&mut state, Action::JumpForeignKey);
+    assert!(effects.is_empty());
+    assert!(notice_contains(&state, "not supported"));
+}
+
+#[test]
+fn form_builds_redis_connection() {
+    let mut state = test_state();
+    update(&mut state, Action::OpenNewConnection);
+    // Cycle to Redis: port 5432 -> 6379 and db "postgres" -> index "0".
+    update(&mut state, Action::FormCycleDriver(1));
+    for c in "cache".chars() {
+        update(&mut state, Action::FormChar(c));
+    }
+    let effects = update(&mut state, Action::FormSubmit);
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::SaveConfig { .. }))
+    );
+    let cfg = state.connections.items.last().unwrap();
+    assert_eq!(cfg.name, "cache");
+    match &cfg.database {
+        DatabaseConfig::Redis(p) => {
+            assert_eq!(p.host, "127.0.0.1");
+            assert_eq!(p.port, 6379);
+            assert_eq!(p.db, 0);
+        }
+        other => panic!("expected redis, got {other:?}"),
+    }
+}
+
+#[test]
+fn redis_db_field_validated_and_driver_row_not_typed() {
+    let mut state = test_state();
+    update(&mut state, Action::OpenNewConnection);
+    update(&mut state, Action::FormCycleDriver(1));
+    // Driver row (index 6) ignores typing.
+    for _ in 0..6 {
+        update(&mut state, Action::FormFieldMove(1));
+    }
+    update(&mut state, Action::FormChar('x'));
+    update(&mut state, Action::FormBackspace);
+    {
+        let Some(Dialog::ConnectionForm(form)) = &state.dialog else {
+            panic!("form should be open");
+        };
+        assert_eq!(form.active_field, 6);
+        assert!(form.fields[0].is_empty());
+    }
+    // Back on the name field, submit without a name -> error, not added.
+    update(&mut state, Action::FormFieldMove(-6));
+    update(&mut state, Action::FormSubmit);
+    let Some(Dialog::ConnectionForm(form)) = &state.dialog else {
+        panic!("form should stay open on validation error");
+    };
+    assert!(form.error.is_some());
+    assert_eq!(state.connections.items.len(), 0);
+    // Cycling back to Postgres restores the default port.
+    update(&mut state, Action::FormCycleDriver(-1));
+    let Some(Dialog::ConnectionForm(form)) = &state.dialog else {
+        panic!("form should be open");
+    };
+    assert!(matches!(
+        form.driver,
+        crate::state::connections::FormDriver::Postgres
+    ));
+    assert_eq!(form.fields[2], "5432");
+}
