@@ -40,7 +40,7 @@ jobs:
           (cd . && sha256sum "dbx-nightly-${{ matrix.target }}.tar.gz" > "dbx-nightly-${{ matrix.target }}.tar.gz.sha256")
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: dbx-nightly-${{ matrix.target }}
           path: |
