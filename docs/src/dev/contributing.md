@@ -39,7 +39,7 @@ The [Project Map](../generated/project_map.md) is generated — never edit
 it by hand:
 
 ```sh
-python3 .tools/gen_map.py        # regenerates docs/src/generated/project_map.md
+python3 tools/gen_map.py        # regenerates docs/src/generated/project_map.md
 ./docs/build.sh                  # cargo fmt + regenerate map + mdbook build
 ```
 
@@ -52,9 +52,10 @@ goes to `docs/book/` (gitignored). Preview while writing with:
 mdbook serve docs
 ```
 
-There is also a pre-commit hook that regenerates the project map when
-`src/` changes — install it with:
+We don't ship a pre-commit hook — every developer wires theirs up
+however they like. If you want the map to stay fresh automatically,
+your hook just needs to run the generator and stage the result, e.g.:
 
 ```sh
-cp .tools/hooks/pre-commit .git/hooks/pre-commit
+python3 tools/gen_map.py && git add docs/src/generated/project_map.md
 ```

@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 cargo fmt 2>/dev/null || echo "note: cargo fmt unavailable here (rustup toolchain?); skipped" >&2
-python3 .tools/gen_map.py
+python3 tools/gen_map.py
 
 if [ -z "${MDBOOK:-}" ]; then
   if command -v mdbook >/dev/null 2>&1; then MDBOOK=mdbook
