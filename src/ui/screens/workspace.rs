@@ -121,6 +121,9 @@ pub fn render(frame: &mut Frame, state: &State) {
     if ws.zoomed {
         right_parts.push("ZOOM".into());
     }
+    if ws.open_connections.len() > 1 {
+        right_parts.push("Ctrl+O switch DB".into());
+    }
     right_parts.push("Ctrl+K palette · ? help".into());
     let right = right_parts.join(" · ");
     header(frame, layout[0], &left, Some(&right));
@@ -182,6 +185,10 @@ pub fn render(frame: &mut Frame, state: &State) {
                     tab,
                     state.focus == Focus::Results,
                     state.spinner_tick,
+                    state
+                        .workspace
+                        .as_ref()
+                        .is_some_and(|ws| ws.caps_for(&tab.connection_name).cancel),
                 );
             }
         }

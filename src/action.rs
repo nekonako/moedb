@@ -1,5 +1,5 @@
 use crate::config::ConnectionConfig;
-use crate::database::{Node, QueryLanguage, QueryResult, ResultView};
+use crate::database::{DbCapabilities, Node, QueryLanguage, QueryResult, ResultView};
 use crate::state::Focus;
 
 pub enum Action {
@@ -26,6 +26,10 @@ pub enum Action {
     ToggleZoom,
     OpenConnectionsScreen,
     Disconnect,
+    /// Switch the workspace to another already-open connection (no reconnect).
+    SwitchConnection { name: String },
+    /// Cycle the active connection through `open_connections`.
+    CycleConnection(isize),
 
     // Transaction control
     ToggleTransaction,
@@ -44,6 +48,7 @@ pub enum Action {
     Connected {
         name: String,
         language: QueryLanguage,
+        caps: DbCapabilities,
     },
     ConnectFailed {
         name: String,
@@ -54,7 +59,7 @@ pub enum Action {
     OpenDeleteConnection,
     ConfirmDeleteConnection,
     FormFieldMove(isize),
-    FormCycleSsl,
+    FormCycleDriver(isize),
     FormChar(char),
     FormBackspace,
     FormClearField,
@@ -90,11 +95,27 @@ pub enum Action {
     ChildrenLoaded {
         connection_name: String,
         path: Vec<usize>,
+        name_path: Vec<String>,
         children: Vec<Node>,
     },
     ChildrenFailed {
         connection_name: String,
         path: Vec<usize>,
+        error: String,
+    },
+    // ── SQL Autocomplete ───────────────────────────────────
+    ToggleCompletion,
+    CompletionMove(isize),
+    CompletionAccept,
+    CompletionClose,
+    ColumnsLoaded {
+        connection_name: String,
+        name_path: Vec<String>,
+        children: Vec<Node>,
+    },
+    SchemaLoadFailed {
+        connection_name: String,
+        name_path: Vec<String>,
         error: String,
     },
 
@@ -117,6 +138,8 @@ pub enum Action {
     EditorDelete,
     EditorDeleteWordBack,
     EditorKillLineStart,
+    EditorUndo,
+    EditorRedo,
     EditorNewline,
     EditorMoveUp,
     EditorMoveDown,

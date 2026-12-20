@@ -11,7 +11,7 @@ pub mod sql_safety;
 pub mod value;
 
 pub use browser::{PreviewOptions, SortDir};
-pub use connection::Connection;
+pub use connection::{Connection, DbCapabilities};
 pub use error::{DbError, DbResult};
 pub use language::QueryLanguage;
 pub use node::{Node, NodeKind};
@@ -26,6 +26,10 @@ pub fn connect(cfg: &DatabaseConfig) -> BoxFuture<'_, DbResult<Box<dyn Connectio
         DatabaseConfig::Postgres(params) => {
             let params = params.clone();
             Box::pin(async move { adapters::postgres::connect(&params).await })
+        }
+        DatabaseConfig::Redis(params) => {
+            let params = params.clone();
+            Box::pin(async move { adapters::redis::RedisConnection::connect(&params).await })
         }
     }
 }

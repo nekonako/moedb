@@ -37,15 +37,28 @@ pub fn render(frame: &mut Frame, state: &State) {
         .iter()
         .map(|c| {
             let connecting = state.connections.connecting.as_deref() == Some(c.name.as_str());
-            let suffix = if connecting {
-                format!("  {} connecting…", spinner_frame(state.spinner_tick))
+            let connected = !connecting
+                && state
+                    .workspace
+                    .as_ref()
+                    .is_some_and(|ws| ws.open_connections.iter().any(|n| n == &c.name));
+            let (marker, marker_fg, suffix, suffix_fg) = if connecting {
+                (
+                    spinner_frame(state.spinner_tick).to_string(),
+                    WARN,
+                    " connecting…".to_string(),
+                    WARN,
+                )
+            } else if connected {
+                ("●".to_string(), SUCCESS, " connected".to_string(), SUCCESS)
             } else {
-                String::new()
+                ("○".to_string(), MUTED, String::new(), MUTED)
             };
             ListItem::new(vec![
                 Line::from(vec![
-                    Span::styled(format!("  {}", c.name), Style::default().fg(FG)),
-                    Span::styled(suffix, Style::default().fg(WARN)),
+                    Span::styled(format!(" {marker} "), Style::default().fg(marker_fg)),
+                    Span::styled(c.name.clone(), Style::default().fg(FG)),
+                    Span::styled(suffix, Style::default().fg(suffix_fg)),
                 ]),
                 Line::from(Span::styled(
                     format!("    {} · {}", c.database.driver_key(), c.database.endpoint()),
@@ -71,9 +84,7 @@ pub fn render(frame: &mut Frame, state: &State) {
     }
     .block(panel_block(&list_title, state.dialog.is_none()))
     .highlight_style(
-        Style::default()
-            .bg(SELECTED_BG)
-            .add_modifier(Modifier::BOLD),
+        Style::default().fg(ACCENT).add_modifier(SELECTED_MOD),
     )
     .highlight_symbol("› ");
     frame.render_stateful_widget(list, panels[0], &mut list_state);

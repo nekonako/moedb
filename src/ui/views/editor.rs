@@ -10,17 +10,7 @@ use crate::state::{Focus, QueryStatus, State};
 use crate::ui::components::{panel_block, spinner_frame};
 use crate::ui::theme::*;
 
-const SQL_KEYWORDS: &[&str] = &[
-    "SELECT", "FROM", "WHERE", "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "ON",
-    "AS", "AND", "OR", "NOT", "IN", "IS", "NULL", "TRUE", "FALSE", "LIKE", "ILIKE", "BETWEEN",
-    "EXISTS", "ORDER", "BY", "GROUP", "HAVING", "LIMIT", "OFFSET", "DISTINCT", "UNION", "ALL",
-    "INTERSECT", "EXCEPT", "INSERT", "INTO", "VALUES", "UPDATE", "SET", "DELETE", "RETURNING",
-    "CREATE", "ALTER", "DROP", "TABLE", "VIEW", "MATERIALIZED", "INDEX", "SCHEMA", "DATABASE",
-    "TRUNCATE", "BEGIN", "COMMIT", "ROLLBACK", "WITH", "RECURSIVE", "CASE", "WHEN", "THEN",
-    "ELSE", "END", "CAST", "ASC", "DESC", "NULLS", "FIRST", "LAST", "EXPLAIN", "ANALYZE", "SHOW",
-    "COUNT", "SUM", "AVG", "MIN", "MAX", "COALESCE", "NOW", "PRIMARY", "KEY", "FOREIGN",
-    "REFERENCES", "DEFAULT", "CONSTRAINT", "UNIQUE", "CHECK", "CASCADE", "IF", "GRANT", "REVOKE",
-];
+use crate::completion::SQL_KEYWORDS;
 
 pub fn render(frame: &mut Frame, area: Rect, state: &State) {
     let Some(tab) = state.workspace.as_ref().and_then(|ws| ws.active()) else {
@@ -30,7 +20,16 @@ pub fn render(frame: &mut Frame, area: Rect, state: &State) {
     let focused = state.focus == Focus::Editor;
     let status_part = match tab.execution.status {
         QueryStatus::Executing => {
-            format!(" · {} Running… (F6 cancel)", spinner_frame(state.spinner_tick))
+            let cancel_hint = state
+                .workspace
+                .as_ref()
+                .map(|ws| ws.caps_for(&tab.connection_name).cancel)
+                .unwrap_or(false);
+            format!(
+                " · {} Running…{}",
+                spinner_frame(state.spinner_tick),
+                if cancel_hint { " (F6 cancel)" } else { "" }
+            )
         }
         QueryStatus::Success => tab
             .execution
@@ -99,11 +98,9 @@ pub fn render(frame: &mut Frame, area: Rect, state: &State) {
         let visible_slice: String = raw_line.chars().skip(scroll_x).take(text_w).collect();
         spans.extend(highlight_sql_line(&visible_slice));
 
-        let mut line = Line::from(spans);
-        if is_active {
-            line = line.style(Style::default().bg(ACTIVE_LINE_BG));
-        }
-        rendered_lines.push(line);
+        // No background band on the active line — it matches the editor
+        // background; the ACCENT line number is the sole active-line cue.
+        rendered_lines.push(Line::from(spans));
     }
 
     frame.render_widget(Paragraph::new(rendered_lines), inner);
@@ -120,6 +117,80 @@ pub fn render(frame: &mut Frame, area: Rect, state: &State) {
         if x < inner.right() && y < inner.bottom() {
             frame.set_cursor_position((x, y));
         }
+    }
+
+    // ── SQL Completion Popup ────────────────────────────────────────────
+    if let Some(comp) = state.workspace.as_ref().map(|w| &w.completion).filter(|c| c.visible()) {
+        const POPUP_ROWS: usize = 8;
+
+        let cursor_x = inner.x + gutter_w as u16
+            + tab.editor.cursor_col.saturating_sub(scroll_x) as u16;
+        let cursor_y = inner.y + tab.editor.cursor_row.saturating_sub(scroll_y) as u16;
+
+        let popup_w = comp
+            .items
+            .iter()
+            .map(|i| i.label.chars().count() + i.detail.chars().count() + 6)
+            .max()
+            .unwrap_or(14)
+            .clamp(14, inner.width.saturating_sub(2) as usize) as u16;
+        let popup_h = comp.items.len().min(POPUP_ROWS) as u16 + 2;
+
+        // Prefer below the cursor; flip above when there is no room.
+        let mut y = cursor_y.saturating_add(1);
+        if y.saturating_add(popup_h) > inner.bottom() {
+            y = cursor_y.saturating_sub(popup_h);
+        }
+        let x = cursor_x.min(inner.right().saturating_sub(popup_w));
+
+        let popup_area = Rect::new(x, y, popup_w, popup_h);
+        let start = comp.selected.saturating_sub(POPUP_ROWS - 1);
+
+        let rows: Vec<Line> = comp
+            .items
+            .iter()
+            .enumerate()
+            .skip(start)
+            .take(POPUP_ROWS)
+            .map(|(idx, item)| {
+                let selected = idx == comp.selected;
+                let row_style = if selected {
+                    // Uniform selection chip.
+                    Style::default().fg(ACCENT).add_modifier(SELECTED_MOD)
+                } else {
+                    Style::default()
+                };
+                let detail_span = if item.detail.is_empty() {
+                    Span::raw("")
+                } else {
+                    let pad = (popup_w as usize)
+                        .saturating_sub(4 + item.label.chars().count() + item.detail.chars().count());
+                    let detail_style = if selected {
+                        Style::default().fg(ACCENT).add_modifier(SELECTED_MOD)
+                    } else {
+                        Style::default().fg(MUTED)
+                    };
+                    Span::styled(format!("{}{}", " ".repeat(pad), item.detail), detail_style)
+                };
+                Line::from(vec![
+                    Span::styled(format!("{} ", item.kind.icon()), row_style),
+                    Span::styled(item.label.clone(), row_style),
+                    detail_span,
+                ])
+            })
+            .collect();
+
+        frame.render_widget(ratatui::widgets::Clear, popup_area);
+        // Render the frame first (border + background), then the rows on top of
+        // the inner area — otherwise the Block's background style would paint
+        // over the rows and hide the selected row's highlight.
+        let popup_block = ratatui::widgets::Block::bordered()
+            .border_style(Style::default().fg(MUTED))
+            .title(Span::styled(" completion ", Style::default().fg(MUTED)))
+            .style(Style::default().bg(PANEL_BG));
+        let popup_inner = popup_block.inner(popup_area);
+        frame.render_widget(popup_block, popup_area);
+        frame.render_widget(Paragraph::new(rows), popup_inner);
     }
 }
 

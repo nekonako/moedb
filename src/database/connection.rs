@@ -14,12 +14,51 @@ pub trait QueryCanceller: Send + Sync {
     fn cancel(&self) -> BoxFuture<'static, DbResult<()>>;
 }
 
+/// Per-connection feature flags. The Elm loop and UI gate SQL-specific
+/// workflows through these instead of assuming PostgreSQL semantics, so
+/// non-SQL drivers (Redis, MongoDB, ...) can plug in without if/else spaghetti.
+/// Default is all-false: drivers opt in explicitly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DbCapabilities {
+    /// BEGIN/COMMIT via transaction mode.
+    pub transactions: bool,
+    /// EXPLAIN ANALYZE (F7).
+    pub explain_analyze: bool,
+    /// Inline grid cell/row editing backed by primary keys.
+    pub inline_row_editing: bool,
+    /// Multi-statement scripts / run-all.
+    pub multi_statement: bool,
+    /// Foreign-key navigation.
+    pub foreign_keys: bool,
+    /// Destructive-SQL classification + confirm dialog.
+    pub sql_guards: bool,
+    /// F6 / Ctrl+X query cancellation (requires a live query canceller).
+    pub cancel: bool,
+}
+
+impl DbCapabilities {
+    /// Feature set of the PostgreSQL adapter.
+    pub const POSTGRES: DbCapabilities = DbCapabilities {
+        transactions: true,
+        explain_analyze: true,
+        inline_row_editing: true,
+        multi_statement: true,
+        foreign_keys: true,
+        sql_guards: true,
+        cancel: true,
+    };
+}
+
 pub trait Connection: Send + Sync {
     #[allow(dead_code)]
     fn driver_name(&self) -> &'static str;
 
     fn language(&self) -> QueryLanguage {
         QueryLanguage::Sql
+    }
+
+    fn capabilities(&self) -> DbCapabilities {
+        DbCapabilities::default()
     }
 
     fn is_alive(&self) -> bool {

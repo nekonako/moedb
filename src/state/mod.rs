@@ -97,7 +97,6 @@ pub enum Dialog {
     },
     ConfirmDestructiveSql {
         tab_id: u64,
-        request_id: u64,
         connection_name: String,
         sql: String,
         reason: String,

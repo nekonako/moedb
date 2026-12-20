@@ -39,6 +39,12 @@ pub enum Effect {
         path: Vec<usize>,
         name_path: Vec<String>,
     },
+    /// Fetch schema contents (tables of a schema, or columns of a table) for
+    /// the autocomplete cache — independent of the explorer tree indices.
+    LoadSchemaPath {
+        connection_name: String,
+        name_path: Vec<String>,
+    },
     LoadPreview {
         connection_name: String,
         tab_id: u64,
@@ -121,8 +127,9 @@ pub fn spawn(
                 let action = match database::connect(&config).await {
                     Ok(conn) => {
                         let language = conn.language();
+                        let caps = conn.capabilities();
                         connections.lock().unwrap().insert(name.clone(), conn);
-                        Action::Connected { name, language }
+                        Action::Connected { name, language, caps }
                     }
                     Err(e) => Action::ConnectFailed {
                         name,
@@ -186,6 +193,7 @@ pub fn spawn(
                         Ok(children) => Action::ChildrenLoaded {
                             connection_name,
                             path,
+                            name_path,
                             children,
                         },
                         Err(e) => Action::ChildrenFailed {
@@ -197,6 +205,44 @@ pub fn spawn(
                     None => Action::ChildrenFailed {
                         connection_name,
                         path,
+                        error: "browsing not supported".into(),
+                    },
+                };
+                let _ = tx.send(action);
+            }
+
+            Effect::LoadSchemaPath { connection_name, name_path } => {
+                let browser = {
+                    let conns = connections.lock().unwrap();
+                    match conns.get(&connection_name) {
+                        Some(c) if !c.is_alive() => {
+                            let _ = tx.send(Action::SchemaLoadFailed {
+                                connection_name,
+                                name_path,
+                                error: "connection closed — press C to reconnect".into(),
+                            });
+                            return;
+                        }
+                        Some(c) => c.browser(),
+                        None => None,
+                    }
+                };
+                let action = match browser {
+                    Some(mut b) => match b.children(&name_path).await {
+                        Ok(children) => Action::ColumnsLoaded {
+                            connection_name,
+                            name_path,
+                            children,
+                        },
+                        Err(e) => Action::SchemaLoadFailed {
+                            connection_name,
+                            name_path,
+                            error: e.detailed(),
+                        },
+                    },
+                    None => Action::SchemaLoadFailed {
+                        connection_name,
+                        name_path,
                         error: "browsing not supported".into(),
                     },
                 };

@@ -9,10 +9,10 @@ use std::time::Duration;
 use futures::future::BoxFuture;
 use tokio_postgres::{CancelToken, NoTls};
 
-use crate::config::{PgParams, SslMode};
+use crate::config::PgParams;
 use crate::database::{
     browser::Browser,
-    connection::{Connection, QueryCanceller},
+    connection::{Connection, DbCapabilities, QueryCanceller},
     error::{DbError, DbResult},
     executor::QueryExecutor,
     language::QueryLanguage,
@@ -41,13 +41,6 @@ impl QueryCanceller for PostgresCanceller {
 }
 
 pub async fn connect(cfg: &PgParams) -> DbResult<Box<dyn Connection>> {
-    if cfg.ssl_mode == SslMode::Require {
-        return Err(DbError::Unsupported(
-            "sslmode=require needs a TLS crate (e.g. tokio-postgres-rustls or native-tls) in Cargo.toml"
-                .into(),
-        ));
-    }
-
     let pg_config = tokio_postgres::Config::new()
         .host(&cfg.host)
         .port(cfg.port)
@@ -97,6 +90,10 @@ impl Connection for PostgresConnection {
 
     fn language(&self) -> QueryLanguage {
         QueryLanguage::Sql
+    }
+
+    fn capabilities(&self) -> DbCapabilities {
+        DbCapabilities::POSTGRES
     }
 
     fn is_alive(&self) -> bool {

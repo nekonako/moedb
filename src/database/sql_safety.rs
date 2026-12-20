@@ -12,20 +12,14 @@ pub fn classify_destructive(sql: &str) -> Option<&'static str> {
         match first {
             "DROP" => return Some("DROP statement will permanently remove objects"),
             "TRUNCATE" => return Some("TRUNCATE will delete all rows in the table"),
-            "DELETE" => {
-                if !tokens.iter().any(|t| t == "WHERE") {
-                    return Some("DELETE without WHERE will remove every row");
-                }
+            "DELETE" if !tokens.iter().any(|t| t == "WHERE") => {
+                return Some("DELETE without WHERE will remove every row");
             }
-            "UPDATE" => {
-                if !tokens.iter().any(|t| t == "WHERE") {
-                    return Some("UPDATE without WHERE will modify every row");
-                }
+            "UPDATE" if !tokens.iter().any(|t| t == "WHERE") => {
+                return Some("UPDATE without WHERE will modify every row");
             }
-            "ALTER" => {
-                if tokens.iter().any(|t| t == "DROP") {
-                    return Some("ALTER ... DROP will remove a column or constraint");
-                }
+            "ALTER" if tokens.iter().any(|t| t == "DROP") => {
+                return Some("ALTER ... DROP will remove a column or constraint");
             }
             _ => {}
         }

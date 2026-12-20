@@ -1,6 +1,15 @@
 use crate::database::QueryLanguage;
 
 const MAX_HISTORY: usize = 100;
+const MAX_UNDO: usize = 200;
+
+/// A full editor state snapshot captured before a text mutation.
+#[derive(Clone)]
+struct Snapshot {
+    lines: Vec<String>,
+    row: usize,
+    col: usize,
+}
 
 pub struct QueryEditor {
     pub lines: Vec<String>,
@@ -10,6 +19,10 @@ pub struct QueryEditor {
     pub history: Vec<String>,
     history_index: Option<usize>,
     history_draft: Option<String>,
+    undo_stack: Vec<Snapshot>,
+    redo_stack: Vec<Snapshot>,
+    last_coalesce: Option<&'static str>,
+    bulk: bool,
 }
 
 impl Default for QueryEditor {
@@ -22,6 +35,10 @@ impl Default for QueryEditor {
             history: vec![],
             history_index: None,
             history_draft: None,
+            undo_stack: vec![],
+            redo_stack: vec![],
+            last_coalesce: None,
+            bulk: false,
         }
     }
 }
@@ -41,6 +58,10 @@ impl QueryEditor {
             history: vec![],
             history_index: None,
             history_draft: None,
+            undo_stack: vec![],
+            redo_stack: vec![],
+            last_coalesce: None,
+            bulk: false,
         }
     }
 
@@ -49,6 +70,7 @@ impl QueryEditor {
     }
 
     pub fn set_text(&mut self, text: &str) {
+        self.record_edit(None);
         self.lines = if text.is_empty() {
             vec![String::new()]
         } else {
@@ -79,6 +101,7 @@ impl QueryEditor {
 
     pub fn insert_char(&mut self, ch: char) {
         self.history_index = None;
+        self.record_edit(Some("char"));
         let line = &mut self.lines[self.cursor_row];
         let byte = char_to_byte(line, self.cursor_col);
         line.insert(byte, ch);
@@ -86,6 +109,9 @@ impl QueryEditor {
     }
 
     pub fn insert_str(&mut self, s: &str) {
+        self.history_index = None;
+        self.record_edit(None);
+        self.bulk = true;
         for ch in s.chars() {
             if ch == '\n' {
                 self.insert_newline();
@@ -93,10 +119,12 @@ impl QueryEditor {
                 self.insert_char(ch);
             }
         }
+        self.bulk = false;
     }
 
     pub fn backspace(&mut self) {
         self.history_index = None;
+        self.record_edit(Some("backspace"));
         if self.cursor_col > 0 {
             let line = &mut self.lines[self.cursor_row];
             let byte = char_to_byte(line, self.cursor_col - 1);
@@ -112,6 +140,7 @@ impl QueryEditor {
 
     pub fn delete(&mut self) {
         self.history_index = None;
+        self.record_edit(Some("delete"));
         let line_len = self.lines[self.cursor_row].chars().count();
         if self.cursor_col < line_len {
             let line = &mut self.lines[self.cursor_row];
@@ -129,6 +158,7 @@ impl QueryEditor {
             return;
         }
         self.history_index = None;
+        self.record_edit(Some("word"));
         let target = prev_word_col(&self.lines[self.cursor_row], self.cursor_col);
         let line = &mut self.lines[self.cursor_row];
         let start = char_to_byte(line, target);
@@ -142,6 +172,7 @@ impl QueryEditor {
             return;
         }
         self.history_index = None;
+        self.record_edit(Some("kill"));
         let line = &mut self.lines[self.cursor_row];
         let end = char_to_byte(line, self.cursor_col);
         line.replace_range(0..end, "");
@@ -150,6 +181,7 @@ impl QueryEditor {
 
     pub fn insert_newline(&mut self) {
         self.history_index = None;
+        self.record_edit(Some("newline"));
         let line = &mut self.lines[self.cursor_row];
         let byte = char_to_byte(line, self.cursor_col);
         let rest = line.split_off(byte);
@@ -224,6 +256,59 @@ impl QueryEditor {
             return;
         }
         self.cursor_col = next_word_col(&self.lines[self.cursor_row], self.cursor_col);
+    }
+
+    pub fn undo(&mut self) -> bool {
+        let Some(prev) = self.undo_stack.pop() else {
+            return false;
+        };
+        self.redo_stack.push(self.snapshot());
+        self.apply_snapshot(prev);
+        true
+    }
+
+    pub fn redo(&mut self) -> bool {
+        let Some(next) = self.redo_stack.pop() else {
+            return false;
+        };
+        self.undo_stack.push(self.snapshot());
+        self.apply_snapshot(next);
+        true
+    }
+
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            lines: self.lines.clone(),
+            row: self.cursor_row,
+            col: self.cursor_col,
+        }
+    }
+
+    fn apply_snapshot(&mut self, snap: Snapshot) {
+        self.lines = snap.lines;
+        self.cursor_row = snap.row.min(self.lines.len() - 1);
+        self.cursor_col = snap.col.min(self.lines[self.cursor_row].chars().count());
+        self.last_coalesce = None;
+        self.history_index = None;
+    }
+
+    /// Capture the pre-edit state unless it belongs to a run of identical
+    /// consecutive edits (coalescing) or we are inside a bulk insert.
+    fn record_edit(&mut self, coalesce: Option<&'static str>) {
+        if self.bulk {
+            return;
+        }
+        self.redo_stack.clear();
+        if let Some(tag) = coalesce
+            && self.last_coalesce == Some(tag)
+        {
+            return;
+        }
+        self.undo_stack.push(self.snapshot());
+        if self.undo_stack.len() > MAX_UNDO {
+            self.undo_stack.remove(0);
+        }
+        self.last_coalesce = coalesce;
     }
 
     pub fn push_history(&mut self, query: &str) {
@@ -351,6 +436,61 @@ mod tests {
         assert_eq!(ed.text(), "SELECT 2;");
         ed.history_next();
         assert_eq!(ed.text(), "SELECT draft");
+    }
+
+    #[test]
+    fn undo_redo_coalesces_consecutive_keystrokes() {
+        let mut ed = QueryEditor::default();
+        ed.insert_str("SELECT");
+        // Typing each character individually coalesces into one undo step.
+        for ch in " 1".chars() {
+            ed.insert_char(ch);
+        }
+        assert_eq!(ed.text(), "SELECT 1");
+        // Undoing removes the whole " 1" run in one step (coalesced),
+        // then the paste itself in a second step.
+        assert!(ed.undo());
+        assert_eq!(ed.text(), "SELECT");
+        assert!(ed.undo());
+        assert_eq!(ed.text(), "");
+        assert!(!ed.undo());
+        assert!(ed.redo());
+        assert_eq!(ed.text(), "SELECT");
+        assert!(ed.redo());
+        assert_eq!(ed.text(), "SELECT 1");
+    }
+
+    #[test]
+    fn undo_redo_restores_cursor_and_groups_distinct_ops() {
+        let mut ed = QueryEditor::default();
+        ed.insert_str("SELECT 1;");
+        ed.insert_newline();
+        ed.insert_str("SELECT 2;");
+        assert_eq!(ed.text(), "SELECT 1;\nSELECT 2;");
+        // Three distinct transactions: paste, newline, paste.
+        assert!(ed.undo());
+        assert_eq!(ed.text(), "SELECT 1;\n");
+        assert!(ed.undo());
+        assert_eq!(ed.text(), "SELECT 1;");
+        assert!(ed.undo());
+        assert_eq!(ed.text(), "");
+        assert!(ed.redo());
+        assert_eq!(ed.text(), "SELECT 1;");
+        assert!(ed.redo());
+        assert_eq!(ed.text(), "SELECT 1;\n");
+        assert!(ed.redo());
+        assert_eq!(ed.text(), "SELECT 1;\nSELECT 2;");
+        assert!(!ed.redo());
+    }
+
+    #[test]
+    fn new_edit_clears_redo_stack() {
+        let mut ed = QueryEditor::default();
+        ed.insert_char('a');
+        ed.undo();
+        ed.insert_char('b');
+        assert_eq!(ed.text(), "b");
+        assert!(!ed.redo());
     }
 
     #[test]

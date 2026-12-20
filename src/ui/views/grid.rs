@@ -1,7 +1,7 @@
 use ratatui::{
     Frame,
     layout::{Constraint, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::Span,
     widgets::{Block, Cell, Paragraph, Row, Table},
 };
@@ -12,7 +12,6 @@ use crate::ui::theme::*;
 
 /// Visual separator between adjacent columns (`" │ "` / `"─┼─"`).
 const SEP_W: u16 = 3;
-const ZEBRA_BG: Color = Color::Rgb(28, 32, 40);
 
 pub fn render(
     frame: &mut Frame,
@@ -93,13 +92,15 @@ pub fn render(
             label.push_str(dir.symbol());
         }
         let is_selected_col = col_i == viewer.selected_col;
+        // No background chip for the active column: the status bar already
+        // reports the exact coordinates (R n · col:type), so a chip that
+        // jumps around on every h/l move would be redundant noise. Column
+        // hierarchy lives in the FOREGROUND instead — active header glows
+        // in ACCENT, the rest stay MUTED.
         let style = if is_selected_col {
-            Style::default()
-                .fg(FG)
-                .bg(SELECTED_BG)
-                .add_modifier(Modifier::BOLD)
-        } else {
             Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(MUTED).add_modifier(Modifier::BOLD)
         };
         let w = col_display_w(col_i) as usize;
         let padded = format!("{:<width$}", truncate(&label, w), width = w);
@@ -161,37 +162,25 @@ pub fn render(
     {
         let row = &grid.rows[actual_i];
         let is_selected_row = vis_i == viewer.selected_row;
-        let row_bg = if is_selected_row {
-            Some(SELECTED_BG)
-        } else if vis_i % 2 == 1 {
-            Some(ZEBRA_BG)
-        } else {
-            None
-        };
-        let row_style = match row_bg {
-            Some(bg) => Style::default().bg(bg),
-            None => Style::default(),
-        };
+        // Rows render normally (bg + type colors). The selection chip lives
+        // ONLY on the cursor cell (accent background + bold), so the exact
+        // coordinate pops without a band obscuring the row's type colors.
 
         let mut cells: Vec<Cell<'static>> = Vec::with_capacity(visible_cols.len() * 2);
         for (idx, &col_i) in visible_cols.iter().enumerate() {
             if idx > 0 {
                 let is_freeze_edge = viewer.freeze_first_col && idx == 1;
-                let base_fg = if is_freeze_edge { ACCENT } else { MUTED };
                 let glyph = if is_freeze_edge { " ┃ " } else { " │ " };
-                let st = match row_bg {
-                    Some(bg) => Style::default().fg(base_fg).bg(bg),
-                    None => Style::default().fg(base_fg),
-                };
-                cells.push(Cell::from(Span::styled(glyph, st)));
+                let base_fg = if is_freeze_edge { ACCENT } else { MUTED };
+                cells.push(Cell::from(Span::styled(glyph, Style::default().fg(base_fg))));
             }
             let val = row.get(col_i).unwrap_or(&Value::Null);
             let is_selected_cell = is_selected_row && col_i == viewer.selected_col;
             let w = col_display_w(col_i) as usize;
-            cells.push(format_cell(val, w, is_selected_cell, row_bg));
+            cells.push(format_cell(val, w, is_selected_cell));
         }
 
-        rows.push(Row::new(cells).style(row_style));
+        rows.push(Row::new(cells));
     }
 
     let table = Table::new(rows, constraints)
@@ -201,18 +190,25 @@ pub fn render(
     frame.render_widget(table, inner);
 }
 
-fn format_cell(
-    val: &Value,
-    max_width: usize,
-    selected: bool,
-    row_bg: Option<Color>,
-) -> Cell<'static> {
+fn format_cell(val: &Value, max_width: usize, cursor: bool) -> Cell<'static> {
     let raw = match val {
         Value::Null => "NULL".to_string(),
         other => other.to_string().replace(['\n', '\r', '\t'], " "),
     };
     let text = format!("{:<width$}", truncate(&raw, max_width), width = max_width);
-    let mut style = match val {
+
+    if cursor {
+        // Cursor cell = the selection chip: accent background + bold text,
+        // no band across the row and no underline.
+        return Cell::from(Span::styled(
+            text,
+            Style::default()
+                .fg(ACCENT)
+                .add_modifier(SELECTED_MOD | Modifier::BOLD),
+        ));
+    }
+
+    let style = match val {
         Value::Null => Style::default().fg(MUTED).add_modifier(Modifier::ITALIC),
         Value::Boolean(true) => Style::default().fg(BOOL_TRUE),
         Value::Boolean(false) => Style::default().fg(BOOL_FALSE),
@@ -221,11 +217,6 @@ fn format_cell(
         Value::Unsupported { .. } => Style::default().fg(WARN),
         _ => Style::default().fg(FG),
     };
-    if selected {
-        style = style.bg(CELL_SELECTED_BG).add_modifier(Modifier::BOLD);
-    } else if let Some(bg) = row_bg {
-        style = style.bg(bg);
-    }
     Cell::from(Span::styled(text, style))
 }
 

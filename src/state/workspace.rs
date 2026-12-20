@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
-use crate::database::QueryLanguage;
+use crate::completion::{CompletionState, SchemaCache};
+use crate::database::{DbCapabilities, QueryLanguage};
 
 use super::ExplorerState;
 use super::tab::{QueryTab, TabKind};
@@ -10,11 +11,23 @@ pub struct WorkspaceState {
     pub language: QueryLanguage,
     pub open_connections: Vec<String>,
     pub explorer: ExplorerState,
+    /// Schema cache backing SQL autocomplete (populated from explorer loads).
+    pub schema_cache: SchemaCache,
+    /// Live SQL-completion popup state.
+    pub completion: CompletionState,
     pub tabs: Vec<QueryTab>,
     pub active_tab: usize,
     pub show_explorer: bool,
     pub zoomed: bool,
     pub tx_states: HashMap<String, bool>,
+    /// Explorer trees of non-active connections, restored instantly on switch.
+    pub explorer_cache: HashMap<String, ExplorerState>,
+    /// Schema caches (autocomplete backing) of non-active connections.
+    pub schema_caches: HashMap<String, SchemaCache>,
+    /// Per-connection feature flags, captured at connect time. SQL-specific
+    /// workflows (transactions, EXPLAIN, PK editing, ...) gate on these so
+    /// non-SQL drivers degrade gracefully instead of breaking.
+    pub caps: HashMap<String, DbCapabilities>,
     next_tab_id: u64,
     query_counter: usize,
 }
@@ -26,6 +39,8 @@ impl WorkspaceState {
         tx_states.insert(name.clone(), false);
         Self {
             explorer: ExplorerState::new(name.clone()),
+            schema_cache: SchemaCache::default(),
+            completion: CompletionState::default(),
             open_connections: vec![name.clone()],
             connection_name: name,
             language,
@@ -34,19 +49,67 @@ impl WorkspaceState {
             show_explorer: true,
             zoomed: false,
             tx_states,
+            explorer_cache: HashMap::new(),
+            schema_caches: HashMap::new(),
+            caps: HashMap::new(),
             next_tab_id: 1,
             query_counter: 0,
         }
     }
 
-    pub fn add_or_focus_connection(&mut self, name: String, language: QueryLanguage) {
+    pub fn add_or_focus_connection(
+        &mut self,
+        name: String,
+        language: QueryLanguage,
+        caps: DbCapabilities,
+    ) {
+        self.caps.insert(name.clone(), caps);
+        self.activate_connection(name, language);
+    }
+
+    /// Feature flags of `conn`, degrading to all-false when unknown so UI
+    /// hints never promise driver capabilities that don't exist.
+    pub fn caps_for(&self, conn: &str) -> DbCapabilities {
+        self.caps.get(conn).copied().unwrap_or_default()
+    }
+
+    /// Make `name` the active connection without reconnecting. Returns false
+    /// when the target is unknown or already active.
+    pub fn switch_connection(&mut self, name: &str) -> bool {
+        if name == self.connection_name || !self.open_connections.iter().any(|c| c == name) {
+            return false;
+        }
+        self.activate_connection(name.to_string(), self.language);
+        true
+    }
+
+    /// Activate a connection, preserving each connection's explorer tree and
+    /// schema cache so switching back and forth is instant (no refetch).
+    fn activate_connection(&mut self, name: String, language: QueryLanguage) {
         if !self.open_connections.contains(&name) {
             self.open_connections.push(name.clone());
         }
         self.tx_states.entry(name.clone()).or_insert(false);
-        self.connection_name = name.clone();
         self.language = language;
-        self.explorer = ExplorerState::new(name);
+        if self.connection_name == name {
+            return;
+        }
+        let old = std::mem::replace(&mut self.connection_name, name.clone());
+        self.explorer_cache.insert(
+            old.clone(),
+            std::mem::replace(&mut self.explorer, ExplorerState::new(name.clone())),
+        );
+        self.schema_caches.insert(old, std::mem::take(&mut self.schema_cache));
+        // Restore any cached state of the target connection so switching
+        // back and forth is instant (the entry leaves the cache once live).
+        if let Some(cached) = self.explorer_cache.remove(&name) {
+            self.explorer = cached;
+        }
+        if let Some(cached) = self.schema_caches.remove(&name) {
+            self.schema_cache = cached;
+        }
+        // A completion popup typed for the previous connection must not linger.
+        self.completion = CompletionState::default();
     }
 
     pub fn in_transaction(&self, conn: &str) -> bool {

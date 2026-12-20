@@ -1,14 +1,14 @@
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Modifier, Style},
+    style::Style,
     text::{Line, Span},
     widgets::{Paragraph, Tabs},
 };
 
 use crate::state::{QueryStatus, State, TabKind};
 use crate::ui::components::spinner_frame;
-use crate::ui::theme::{ACCENT, ERROR, MUTED, SELECTED_BG, SUCCESS, WARN};
+use crate::ui::theme::{ACCENT, ERROR, MUTED, SELECTED_MOD, SUCCESS, WARN};
 
 pub fn render(frame: &mut Frame, area: Rect, state: &State) {
     let Some(ws) = &state.workspace else {
@@ -67,10 +67,7 @@ pub fn render(frame: &mut Frame, area: Rect, state: &State) {
     let tabs = Tabs::new(titles)
         .select(ws.active_tab)
         .highlight_style(
-            Style::default()
-                .fg(ACCENT)
-                .bg(SELECTED_BG)
-                .add_modifier(Modifier::BOLD),
+            Style::default().fg(ACCENT).add_modifier(SELECTED_MOD),
         )
         .divider("│")
         .style(Style::default().fg(MUTED));

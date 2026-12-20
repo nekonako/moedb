@@ -2,11 +2,12 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::action::Action;
+use crate::completion;
 use crate::database::adapters::postgres::{
     projection::{build_delete_sql, build_update_sql, format_cell_sql, quote_ident},
     sql_split::statement_at_offset,
 };
-use crate::database::{NodeKind, ResultView, sql_safety};
+use crate::database::{DbCapabilities, NodeKind, ResultView, sql_safety};
 use crate::effect::Effect;
 use crate::state::connections::ConnectionFormState;
 use crate::state::explorer::{LoadState, TreeNode};
@@ -15,6 +16,16 @@ use crate::state::{
     State, TabKind, WorkspaceState,
 };
 use crate::storage::SavedQuery;
+
+/// Feature flags of a connection known to the workspace. Unknown connections
+/// degrade to the all-false default, so SQL-specific workflows stay gated.
+fn db_caps(state: &State, conn: &str) -> DbCapabilities {
+    state
+        .workspace
+        .as_ref()
+        .map(|ws| ws.caps_for(conn))
+        .unwrap_or_default()
+}
 
 pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
     if !matches!(
@@ -231,6 +242,9 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
             ws.tabs.retain(|t| t.connection_name != conn_name);
             ws.open_connections.retain(|n| n != &conn_name);
             ws.tx_states.remove(&conn_name);
+            ws.explorer_cache.remove(&conn_name);
+            ws.schema_caches.remove(&conn_name);
+            ws.caps.remove(&conn_name);
             if ws.active_tab >= ws.tabs.len() && ws.active_tab > 0 {
                 ws.active_tab = ws.tabs.len() - 1;
             }
@@ -240,13 +254,29 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
             }];
             if let Some(next_conn) = ws.open_connections.first().cloned() {
                 ws.connection_name = next_conn.clone();
-                ws.explorer = crate::state::ExplorerState::new(next_conn.clone());
-                ws.explorer.root.load_state = LoadState::Loading;
-                effects.push(Effect::LoadChildren {
-                    connection_name: next_conn,
-                    path: vec![],
-                    name_path: vec![],
-                });
+                // Restore the connection's cached explorer tree when available;
+                // otherwise start fresh and fetch the root.
+                let cached = ws.explorer_cache.remove(&next_conn);
+                let needs_root = match cached {
+                    Some(explorer) => {
+                        ws.explorer = explorer;
+                        // A root that never reached `Loaded` (e.g. its fetch
+                        // was dropped by the connection switch) must refetch.
+                        ws.explorer.root.load_state != LoadState::Loaded
+                    }
+                    None => {
+                        ws.explorer = crate::state::ExplorerState::new(next_conn.clone());
+                        ws.explorer.root.load_state = LoadState::Loading;
+                        true
+                    }
+                };
+                if needs_root {
+                    effects.push(Effect::LoadChildren {
+                        connection_name: next_conn,
+                        path: vec![],
+                        name_path: vec![],
+                    });
+                }
                 state.set_notice(NoticeKind::Info, format!("Disconnected from {conn_name}"));
             } else {
                 state.workspace = None;
@@ -264,6 +294,13 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
                 return vec![];
             };
             let conn = ws.active_connection().to_string();
+            if !db_caps(state, &conn).transactions {
+                state.set_notice(
+                    NoticeKind::Info,
+                    "Transaction mode is not supported by this connection",
+                );
+                return vec![];
+            }
             let active = ws.in_transaction(&conn);
             let (sql, target_active, msg) = if active {
                 ("COMMIT;", false, "Committing transaction…")
@@ -327,6 +364,15 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
             let Some(cfg) = state.connections.items.get(idx).cloned() else {
                 return vec![];
             };
+            // Already open in this workspace? Switch locally — no reconnect.
+            if state
+                .workspace
+                .as_ref()
+                .is_some_and(|ws| ws.open_connections.contains(&cfg.name))
+            {
+                state.screen = Screen::Workspace;
+                return update(state, Action::SwitchConnection { name: cfg.name });
+            }
             state.connections.selected = idx;
             state.connections.connecting = Some(cfg.name.clone());
             state.set_notice(NoticeKind::Info, format!("Connecting to {}…", cfg.name));
@@ -336,33 +382,100 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
             }]
         }
 
-        Action::Connected { name, language } => {
+        Action::Connected { name, language, caps } => {
             state.connections.connecting = None;
             state.screen = Screen::Workspace;
             state.focus = Focus::Explorer;
             state.dialog = None;
 
+            // Re-connecting keeps the cached explorer tree and schema cache of
+            // the connection, so the root is only re-fetched when unknown.
+            let mut needs_root = false;
+            let mut reconnected = false;
             if let Some(ws) = &mut state.workspace {
-                ws.add_or_focus_connection(name.clone(), language);
-                ws.explorer.root.load_state = LoadState::Loading;
+                reconnected = ws.connection_name == name;
+                ws.add_or_focus_connection(name.clone(), language, caps);
+                // Only a freshly swapped-in explorer needs its root fetched;
+                // an already-live one keeps its in-flight fetch.
+                if !reconnected && ws.explorer.root.load_state != LoadState::Loaded {
+                    ws.explorer.root.load_state = LoadState::Loading;
+                    needs_root = true;
+                }
             } else {
                 let mut ws = WorkspaceState::new(name.clone(), language);
+                ws.caps.insert(name.clone(), caps);
                 ws.explorer.root.load_state = LoadState::Loading;
                 state.workspace = Some(ws);
+                needs_root = true;
             }
 
-            state.set_notice(NoticeKind::Success, format!("Connected to {name}"));
-            vec![Effect::LoadChildren {
-                connection_name: name,
-                path: vec![],
-                name_path: vec![],
-            }]
+            state.set_notice(
+                NoticeKind::Success,
+                if reconnected {
+                    format!("Reconnected to {name}")
+                } else {
+                    format!("Connected to {name}")
+                },
+            );
+            if needs_root {
+                vec![Effect::LoadChildren {
+                    connection_name: name,
+                    path: vec![],
+                    name_path: vec![],
+                }]
+            } else {
+                vec![]
+            }
         }
 
         Action::ConnectFailed { name, error } => {
             state.connections.connecting = None;
             state.set_notice(NoticeKind::Error, format!("Connect '{name}' failed: {error}"));
             vec![]
+        }
+
+        Action::SwitchConnection { name } => {
+            let Some(ws) = state.workspace.as_mut() else {
+                return vec![];
+            };
+            if !ws.switch_connection(&name) {
+                return vec![];
+            }
+            let needs_root = ws.explorer.root.load_state != LoadState::Loaded;
+            if needs_root {
+                ws.explorer.root.load_state = LoadState::Loading;
+            }
+            state.dialog = None;
+            state.focus = Focus::Explorer;
+            state.set_notice(NoticeKind::Info, format!("Switched to {name}"));
+            if needs_root {
+                vec![Effect::LoadChildren {
+                    connection_name: name,
+                    path: vec![],
+                    name_path: vec![],
+                }]
+            } else {
+                vec![]
+            }
+        }
+
+        Action::CycleConnection(delta) => {
+            let Some(ws) = &state.workspace else {
+                return vec![];
+            };
+            let count = ws.open_connections.len();
+            if count < 2 {
+                return vec![];
+            }
+            let current = ws
+                .open_connections
+                .iter()
+                .position(|c| *c == ws.connection_name)
+                .unwrap_or(0);
+            let next = ws.open_connections
+                [(current as isize + delta).rem_euclid(count as isize) as usize]
+                .clone();
+            update(state, Action::SwitchConnection { name: next })
         }
 
         Action::OpenNewConnection => {
@@ -373,7 +486,7 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
         Action::OpenEditConnection => {
             let idx = state.connections.selected;
             if let Some(cfg) = state.connections.items.get(idx) {
-                state.dialog = Some(Dialog::ConnectionForm(ConnectionFormState::edit_postgres(
+                state.dialog = Some(Dialog::ConnectionForm(ConnectionFormState::edit(
                     idx, cfg,
                 )));
             }
@@ -414,9 +527,9 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
             vec![]
         }
 
-        Action::FormCycleSsl => {
+        Action::FormCycleDriver(delta) => {
             if let Some(Dialog::ConnectionForm(form)) = &mut state.dialog {
-                form.cycle_ssl_mode();
+                form.cycle_driver(delta);
             }
             vec![]
         }
@@ -749,6 +862,7 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
         Action::ChildrenLoaded {
             connection_name,
             path,
+            name_path,
             children,
         } => {
             let Some(ws) = &mut state.workspace else {
@@ -757,6 +871,8 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
             if ws.connection_name != connection_name {
                 return vec![];
             }
+            // Keep the autocomplete schema cache in sync with every explorer load.
+            ws.schema_cache.populate_from_nodes(&name_path, &children);
             let Some(node) = ws.explorer.node_at_mut(&path) else {
                 return vec![];
             };
@@ -888,7 +1004,7 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
             if let Some(t) = state.workspace.as_mut().and_then(|w| w.active_mut()) {
                 t.editor.insert_char(c);
             }
-            vec![]
+            auto_complete(state).into_iter().collect()
         }
         Action::EditorInsertTab => {
             if let Some(t) = state.workspace.as_mut().and_then(|w| w.active_mut()) {
@@ -900,13 +1016,13 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
             if let Some(t) = state.workspace.as_mut().and_then(|w| w.active_mut()) {
                 t.editor.backspace();
             }
-            vec![]
+            completion_on_edit(state).into_iter().collect()
         }
         Action::EditorDelete => {
             if let Some(t) = state.workspace.as_mut().and_then(|w| w.active_mut()) {
                 t.editor.delete();
             }
-            vec![]
+            completion_on_edit(state).into_iter().collect()
         }
         Action::EditorDeleteWordBack => {
             if let Some(t) = state.workspace.as_mut().and_then(|w| w.active_mut()) {
@@ -917,6 +1033,127 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
         Action::EditorKillLineStart => {
             if let Some(t) = state.workspace.as_mut().and_then(|w| w.active_mut()) {
                 t.editor.kill_to_line_start();
+            }
+            vec![]
+        }
+        Action::EditorUndo | Action::EditorRedo => {
+            let redo = matches!(action, Action::EditorRedo);
+            let editor = state
+                .workspace
+                .as_mut()
+                .and_then(|w| w.active_mut())
+                .map(|t| &mut t.editor);
+            let changed = match editor {
+                Some(ed) if redo => ed.redo(),
+                Some(ed) => ed.undo(),
+                None => false,
+            };
+            if changed {
+                completion_on_edit(state).into_iter().collect()
+            } else {
+                vec![]
+            }
+        }
+
+        // ── SQL Autocomplete ──────────────────────────────────
+        Action::ToggleCompletion => {
+            let open = state
+                .workspace
+                .as_ref()
+                .map(|w| w.completion.active)
+                .unwrap_or(false);
+            if open {
+                let word = completion_word(state);
+                if let Some(ws) = state.workspace.as_mut() {
+                    ws.completion.active = false;
+                    ws.completion.mark_dismissed(&word);
+                }
+                return vec![];
+            }
+            let fetch = recompute_completion(state);
+            if let Some(ws) = state.workspace.as_mut()
+                && !ws.completion.items.is_empty()
+            {
+                ws.completion.active = true;
+                ws.completion.selected = 0;
+            }
+            fetch.into_iter().collect()
+        }
+        Action::CompletionMove(delta) => {
+            if let Some(ws) = state.workspace.as_mut() {
+                ws.completion.move_selection(delta);
+            }
+            vec![]
+        }
+        Action::CompletionAccept => {
+            let insert = state
+                .workspace
+                .as_ref()
+                .and_then(|ws| ws.completion.selected_item().map(|i| i.insert.clone()));
+            if let Some(text) = insert {
+                // Replace only the segment being completed (the part after the
+                // last `.`), so `public.us` + an accepted column keeps `public.`.
+                let replace_chars = completion_word(state)
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or("")
+                    .chars()
+                    .count();
+                if let Some(ws) = state.workspace.as_mut() {
+                    if let Some(t) = ws.active_mut() {
+                        for _ in 0..replace_chars {
+                            t.editor.backspace();
+                        }
+                        t.editor.insert_str(&text);
+                    }
+                    ws.completion.active = false;
+                    ws.completion.items.clear();
+                    ws.completion.selected = 0;
+                    ws.completion.dismissed_word = None;
+                }
+            }
+            vec![]
+        }
+        Action::CompletionClose => {
+            let word = completion_word(state);
+            if let Some(ws) = state.workspace.as_mut() {
+                ws.completion.active = false;
+                ws.completion.dismissed_word = Some(word);
+            }
+            vec![]
+        }
+        Action::ColumnsLoaded {
+            connection_name,
+            name_path,
+            children,
+        } => {
+            let Some(ws) = state.workspace.as_mut() else {
+                return vec![];
+            };
+            if ws.connection_name != connection_name {
+                return vec![];
+            }
+            ws.schema_cache.populate_from_nodes(&name_path, &children);
+            ws.completion.clear_fetching(&name_path);
+            // Mirror columns into the explorer tree so the table expands with data.
+            if name_path.len() == 2
+                && children.iter().any(|c| c.kind == NodeKind::Column)
+                && let Some(node) = node_by_name_path(&mut ws.explorer.root, &name_path)
+            {
+                node.children = children.into_iter().map(TreeNode::from_node).collect();
+                node.load_state = LoadState::Loaded;
+            }
+            if ws.completion.active {
+                return recompute_completion(state).into_iter().collect();
+            }
+            vec![]
+        }
+        Action::SchemaLoadFailed { connection_name, name_path, error } => {
+            if let Some(ws) = state.workspace.as_mut()
+                && ws.connection_name == connection_name
+            {
+                ws.completion.clear_fetching(&name_path);
+                state.set_notice(NoticeKind::Error, format!("completion fetch failed: {error}"));
             }
             vec![]
         }
@@ -1006,6 +1243,13 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
                 if tab.kind != TabKind::Query {
                     return vec![];
                 }
+                if run_all && !db_caps(state, &tab.connection_name).multi_statement {
+                    state.set_notice(
+                        NoticeKind::Info,
+                        "Run-all scripts require multi-statement support on this connection",
+                    );
+                    return vec![];
+                }
                 let full_sql = tab.editor.text();
                 if full_sql.trim().is_empty() {
                     return vec![];
@@ -1040,11 +1284,12 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
                 tab.execution.begin()
             };
 
-            // Safety guard for destructive statements!
-            if let Some(reason) = sql_safety::classify_destructive(&sql_to_run) {
+            // Safety guard for destructive statements (SQL dialects only).
+            if db_caps(state, &conn).sql_guards
+                && let Some(reason) = sql_safety::classify_destructive(&sql_to_run)
+            {
                 state.dialog = Some(Dialog::ConfirmDestructiveSql {
                     tab_id,
-                    request_id: req_id,
                     connection_name: conn,
                     sql: sql_to_run,
                     reason: reason.to_string(),
@@ -1080,7 +1325,6 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
         Action::ConfirmDestructiveSql => {
             let Some(Dialog::ConfirmDestructiveSql {
                 tab_id,
-                request_id: _,
                 connection_name,
                 sql,
                 ..
@@ -1129,6 +1373,13 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
                     stmt.to_string(),
                 )
             };
+            if !db_caps(state, &conn).explain_analyze {
+                state.set_notice(
+                    NoticeKind::Info,
+                    "EXPLAIN ANALYZE is not supported by this connection",
+                );
+                return vec![];
+            }
             let ws = state.workspace.as_mut().unwrap();
             let tab_id = ws.open_plan_tab(conn.clone(), title);
             let req_id = ws.tab_by_id_mut(tab_id).unwrap().viewer.begin();
@@ -1561,6 +1812,17 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
 
         // ── Foreign Key Jump (`gd`) ─────────────────────────
         Action::JumpForeignKey => {
+            let active_conn = state
+                .workspace
+                .as_ref()
+                .map(|ws| ws.active_connection().to_string());
+            if !db_caps(state, active_conn.as_deref().unwrap_or("")).foreign_keys {
+                state.set_notice(
+                    NoticeKind::Info,
+                    "Foreign-key navigation is not supported by this connection",
+                );
+                return vec![];
+            }
             let jump = state.workspace.as_ref().and_then(|ws| {
                 let tab = ws.active()?;
                 let (fk, val) = tab.viewer.selected_fk()?;
@@ -1599,6 +1861,17 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
 
         // ── Inline Edit & Delete Row ────────────────────────
         Action::OpenEditCell => {
+            let active_conn = state
+                .workspace
+                .as_ref()
+                .map(|ws| ws.active_connection().to_string());
+            if !db_caps(state, active_conn.as_deref().unwrap_or("")).inline_row_editing {
+                state.set_notice(
+                    NoticeKind::Info,
+                    "Inline row editing is not supported by this connection",
+                );
+                return vec![];
+            }
             let edit = state.workspace.as_ref().and_then(|ws| {
                 let tab = ws.active()?;
                 if tab.kind != TabKind::Table {
@@ -1702,6 +1975,17 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
         }
 
         Action::OpenDeleteRow => {
+            let active_conn = state
+                .workspace
+                .as_ref()
+                .map(|ws| ws.active_connection().to_string());
+            if !db_caps(state, active_conn.as_deref().unwrap_or("")).inline_row_editing {
+                state.set_notice(
+                    NoticeKind::Info,
+                    "Row deletion is not supported by this connection",
+                );
+                return vec![];
+            }
             let del = state.workspace.as_ref().and_then(|ws| {
                 let tab = ws.active()?;
                 if tab.kind != TabKind::Table {
@@ -2286,12 +2570,24 @@ fn build_palette_items(state: &State) -> Vec<PaletteItem> {
         });
     }
 
-    // Connections
+    // Connections — already-open ones switch instantly instead of reconnecting.
     for (i, conn) in state.connections.items.iter().enumerate() {
+        let open = state
+            .workspace
+            .as_ref()
+            .is_some_and(|ws| ws.open_connections.contains(&conn.name));
         items.push(PaletteItem {
             category: "CONN",
-            label: conn.name.clone(),
-            detail: conn.database.endpoint(),
+            label: if open {
+                format!("Switch to {}", conn.name)
+            } else {
+                conn.name.clone()
+            },
+            detail: if open {
+                "connected — switch instantly".into()
+            } else {
+                conn.database.endpoint()
+            },
             target: PaletteTarget::Connect { index: i },
         });
     }
@@ -2391,10 +2687,112 @@ fn execute_palette_target(state: &mut State, target: PaletteTarget) -> Vec<Effec
     }
 }
 
+fn editor_prefix(state: &State) -> Option<String> {
+    let tab = state.workspace.as_ref()?.active()?;
+    let line = tab.editor.lines.get(tab.editor.cursor_row)?;
+    Some(line.chars().take(tab.editor.cursor_col).collect())
+}
+
+fn completion_word(state: &State) -> String {
+    editor_prefix(state)
+        .map(|p| completion::current_word(&p))
+        .unwrap_or_default()
+}
+
+/// Recompute popup items for the current cursor context; spawn a schema
+/// fetch when the cache lacks the data the context needs.
+fn recompute_completion(state: &mut State) -> Option<Effect> {
+    let ws = state.workspace.as_mut()?;
+    let tab = ws.active_mut()?;
+    let line = tab.editor.lines.get(tab.editor.cursor_row)?;
+    let prefix: String = line.chars().take(tab.editor.cursor_col).collect();
+    let result = completion::complete(&prefix, &ws.schema_cache);
+    ws.completion.items = result.items;
+    ws.completion.active = !ws.completion.items.is_empty();
+    ws.completion.clamp_selection();
+    if let Some(name_path) = result.fetch
+        && ws.schema_cache.needs_fetch(&name_path)
+        && !ws.completion.is_fetching(&name_path)
+    {
+        let connection_name = ws.connection_name.clone();
+        ws.completion.mark_fetching(name_path.clone());
+        return Some(Effect::LoadSchemaPath {
+            connection_name,
+            name_path,
+        });
+    }
+    None
+}
+
+/// Live-filter the popup after an edit (no-op while it is closed).
+fn completion_on_edit(state: &mut State) -> Option<Effect> {
+    let active = state
+        .workspace
+        .as_ref()
+        .map(|w| w.completion.active)
+        .unwrap_or(false);
+    if active {
+        recompute_completion(state)
+    } else {
+        None
+    }
+}
+
+/// Auto-open / live-filter the popup as the user types.
+fn auto_complete(state: &mut State) -> Option<Effect> {
+    let active = state
+        .workspace
+        .as_ref()
+        .map(|w| w.completion.active)
+        .unwrap_or(false);
+    if active {
+        return recompute_completion(state);
+    }
+    let should_open = {
+        let ws = state.workspace.as_ref()?;
+        let prefix = editor_prefix(state)?;
+        let word = completion::current_word(&prefix);
+        let qualifies = word.chars().count() >= 2 || word.ends_with('.');
+        // A dismissed popup stays dismissed while the user keeps typing the
+        // same word (Esc on "sel" then "sele" must not pop it back open).
+        let dismissed_blocks = match ws.completion.dismissed_word.as_deref() {
+            Some(d) => word.starts_with(d),
+            None => false,
+        };
+        if !qualifies || dismissed_blocks {
+            false
+        } else {
+            !completion::complete(&prefix, &ws.schema_cache)
+                .items
+                .is_empty()
+        }
+    };
+    if !should_open {
+        return None;
+    }
+    let word = completion_word(state);
+    if let Some(ws) = state.workspace.as_mut() {
+        ws.completion.note_word_change(&word);
+    }
+    recompute_completion(state)
+}
+
+/// Find a tree node by its name path (mirrors explorer indices by name).
+fn node_by_name_path<'a>(
+    node: &'a mut TreeNode,
+    names: &[String],
+) -> Option<&'a mut TreeNode> {
+    let mut cur = node;
+    for name in names {
+        cur = cur.children.iter_mut().find(|c| c.node.name == *name)?;
+    }
+    Some(cur)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Config;
+    use crate::config::{Config, ConnectionConfig, DatabaseConfig, PgParams};
     use crate::database::value::Column;
     use crate::database::{Node, QueryLanguage, QueryResult, Value};
 
@@ -2433,6 +2831,7 @@ mod tests {
             Action::Connected {
                 name: "local".into(),
                 language: QueryLanguage::Sql,
+                caps: DbCapabilities::POSTGRES,
             },
         );
         update(&mut state, Action::NewQueryTab);
@@ -2457,6 +2856,7 @@ mod tests {
             Action::Connected {
                 name: "local".into(),
                 language: QueryLanguage::Sql,
+                caps: DbCapabilities::POSTGRES,
             },
         );
         update(&mut state, Action::NewQueryTab);
@@ -2540,6 +2940,7 @@ mod tests {
             Action::Connected {
                 name: "local".into(),
                 language: QueryLanguage::Sql,
+                caps: DbCapabilities::POSTGRES,
             },
         );
         update(
@@ -2547,6 +2948,7 @@ mod tests {
             Action::ChildrenLoaded {
                 connection_name: "local".into(),
                 path: vec![],
+                name_path: vec![],
                 children: vec![Node::schema("public")],
             },
         );
@@ -2555,6 +2957,7 @@ mod tests {
             Action::ChildrenLoaded {
                 connection_name: "local".into(),
                 path: vec![0],
+                name_path: vec!["public".into()],
                 children: vec![Node::table("users", None)],
             },
         );
@@ -2612,5 +3015,479 @@ mod tests {
         assert!(state.dialog.is_none());
         assert_eq!(state.connections.items.len(), 1);
         assert!(matches!(effects.first(), Some(Effect::SaveConfig { .. })));
+    }
+
+    // ── SQL autocomplete integration ───────────────────────────────────
+
+    fn editor_state() -> State {
+        let mut state = test_state();
+        update(
+            &mut state,
+            Action::Connected {
+                name: "local".into(),
+                language: QueryLanguage::Sql,
+                caps: DbCapabilities::POSTGRES,
+            },
+        );
+        update(&mut state, Action::NewQueryTab);
+        state
+    }
+
+    fn type_text(state: &mut State, text: &str) -> Vec<Effect> {
+        let mut effects = vec![];
+        for ch in text.chars() {
+            effects.extend(update(state, Action::EditorChar(ch)));
+        }
+        effects
+    }
+
+    fn seed_cache(state: &mut State) {
+        let ws = state.workspace.as_mut().unwrap();
+        ws.schema_cache.set_tables(
+            "public",
+            vec![("users".to_string(), false), ("orders".to_string(), false)],
+        );
+    }
+
+    #[test]
+    fn toggle_completion_opens_and_closes_popup() {
+        let mut state = editor_state();
+        update(&mut state, Action::ToggleCompletion);
+        assert!(state.workspace.as_ref().unwrap().completion.active);
+        assert!(!state.workspace.as_ref().unwrap().completion.items.is_empty());
+        update(&mut state, Action::ToggleCompletion);
+        assert!(!state.workspace.as_ref().unwrap().completion.active);
+    }
+
+    #[test]
+    fn typing_from_completes_cached_tables() {
+        let mut state = editor_state();
+        seed_cache(&mut state);
+        type_text(&mut state, "SELECT * FROM us");
+        let ws = state.workspace.as_ref().unwrap();
+        assert!(ws.completion.active);
+        assert!(ws.completion.items.iter().any(
+            |i| i.kind == completion::CompletionKind::Table && i.label == "users"
+        ));
+    }
+
+    #[test]
+    fn dot_qualifier_fetches_columns_and_completes_them() {
+        let mut state = editor_state();
+        seed_cache(&mut state);
+        let effects = type_text(&mut state, "SELECT * FROM public.users.");
+        assert!(effects.iter().any(|e| matches!(
+            e,
+            Effect::LoadSchemaPath { name_path, .. }
+                if name_path == &["public".to_string(), "users".to_string()]
+        )));
+        update(
+            &mut state,
+            Action::ColumnsLoaded {
+                connection_name: "local".into(),
+                name_path: vec!["public".into(), "users".into()],
+                children: vec![Node::column("id", "int8"), Node::column("email", "text")],
+            },
+        );
+        let ws = state.workspace.as_ref().unwrap();
+        assert!(ws.completion.items.iter().any(
+            |i| i.kind == completion::CompletionKind::Column && i.label == "email"
+        ));
+        assert!(!ws.completion.is_fetching(&["public".to_string(), "users".to_string()]));
+    }
+
+    #[test]
+    fn accept_inserts_selected_item() {
+        let mut state = editor_state();
+        type_text(&mut state, "SEL");
+        assert!(state.workspace.as_ref().unwrap().completion.active);
+        update(&mut state, Action::CompletionAccept);
+        let ws = state.workspace.as_ref().unwrap();
+        assert_eq!(ws.active().unwrap().editor.lines[0], "SELECT");
+        assert!(!ws.completion.active);
+    }
+
+    #[test]
+    fn esc_closes_popup_and_extensions_stay_dismissed() {
+        let mut state = editor_state();
+        seed_cache(&mut state);
+        type_text(&mut state, "SELECT * FROM us");
+        assert!(state.workspace.as_ref().unwrap().completion.active);
+        update(&mut state, Action::CompletionClose);
+        assert!(!state.workspace.as_ref().unwrap().completion.active);
+        // Extending the dismissed word keeps the popup closed (no reopen spam).
+        type_text(&mut state, "e");
+        type_text(&mut state, "r");
+        assert!(!state.workspace.as_ref().unwrap().completion.active);
+        // Backspacing off the dismissed word and typing a fresh one reopens.
+        update(&mut state, Action::EditorBackspace);
+        update(&mut state, Action::EditorBackspace);
+        update(&mut state, Action::EditorBackspace);
+        type_text(&mut state, "or");
+        assert!(state.workspace.as_ref().unwrap().completion.active);
+    }
+
+    #[test]
+    fn editor_undo_redo_roundtrip() {
+        let mut state = editor_state();
+        type_text(&mut state, "SELECT 1;");
+        update(&mut state, Action::EditorUndo);
+        assert_eq!(state.workspace.as_ref().unwrap().active().unwrap().editor.text(), "");
+        update(&mut state, Action::EditorRedo);
+        assert_eq!(
+            state.workspace.as_ref().unwrap().active().unwrap().editor.text(),
+            "SELECT 1;"
+        );
+        // Undo at the empty buffer is a no-op and must not panic.
+        update(&mut state, Action::EditorUndo);
+        update(&mut state, Action::EditorUndo);
+        assert_eq!(state.workspace.as_ref().unwrap().active().unwrap().editor.text(), "");
+    }
+
+    #[test]
+    fn editor_undo_redo_follows_keymap() {
+        use crate::keymap::map;
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut state = editor_state();
+        state.focus = Focus::Editor;
+        let ctrl = KeyModifiers::CONTROL;
+        let actions = map(&state, KeyEvent::new(KeyCode::Char('z'), ctrl));
+        assert!(matches!(actions.as_slice(), [Action::EditorUndo]));
+        let actions = map(&state, KeyEvent::new(KeyCode::Char('y'), ctrl));
+        assert!(matches!(actions.as_slice(), [Action::EditorRedo]));
+    }
+
+    #[test]
+    fn children_loaded_populates_schema_cache() {
+        let mut state = editor_state();
+        update(
+            &mut state,
+            Action::ChildrenLoaded {
+                connection_name: "local".into(),
+                path: vec![],
+                name_path: vec![],
+                children: vec![Node::schema("public")],
+            },
+        );
+        update(
+            &mut state,
+            Action::ChildrenLoaded {
+                connection_name: "local".into(),
+                path: vec![0],
+                name_path: vec!["public".into()],
+                children: vec![Node::table("users", None)],
+            },
+        );
+        let ws = state.workspace.as_ref().unwrap();
+        assert!(ws.schema_cache.has_schema("public"));
+        assert!(ws.schema_cache.table("public", "users").is_some());
+    }
+
+    // ── Multi-connection switching ──────────────────────────
+
+    #[test]
+    fn switching_connection_preserves_explorer_tree_and_schema_cache() {
+        let mut state = test_state();
+        update(
+            &mut state,
+            Action::Connected {
+                name: "local".into(),
+                language: QueryLanguage::Sql,
+                caps: DbCapabilities::POSTGRES,
+            },
+        );
+        update(
+            &mut state,
+            Action::ChildrenLoaded {
+                connection_name: "local".into(),
+                path: vec![],
+                name_path: vec![],
+                children: vec![Node::schema("public")],
+            },
+        );
+        let effects = update(
+            &mut state,
+            Action::Connected {
+                name: "prod".into(),
+                language: QueryLanguage::Sql,
+                caps: DbCapabilities::POSTGRES,
+            },
+        );
+        // Fresh connection must fetch its root.
+        assert!(effects.iter().any(|e| matches!(
+            e,
+            Effect::LoadChildren { connection_name, .. } if connection_name == "prod"
+        )));
+
+        // Switch back: cached tree + schema cache restored, no re-fetch.
+        let effects = update(
+            &mut state,
+            Action::SwitchConnection {
+                name: "local".into(),
+            },
+        );
+        assert!(!effects.iter().any(|e| matches!(e, Effect::LoadChildren { .. })));
+        let ws = state.workspace.as_ref().unwrap();
+        assert_eq!(ws.connection_name, "local");
+        assert_eq!(ws.explorer.root.load_state, LoadState::Loaded);
+        assert_eq!(ws.explorer.root.children.len(), 1);
+        assert!(ws.schema_cache.has_schema("public"));
+
+        // Switching to prod again re-fetches its (still unknown) root.
+        let effects = update(
+            &mut state,
+            Action::SwitchConnection {
+                name: "prod".into(),
+            },
+        );
+        assert!(effects.iter().any(|e| matches!(
+            e,
+            Effect::LoadChildren { connection_name, .. } if connection_name == "prod"
+        )));
+    }
+
+    #[test]
+    fn cycle_connection_wraps_between_open_connections() {
+        let mut state = test_state();
+        for name in ["local", "prod"] {
+            update(
+                &mut state,
+                Action::Connected {
+                    name: name.into(),
+                    language: QueryLanguage::Sql,
+                    caps: DbCapabilities::POSTGRES,
+                },
+            );
+        }
+        assert_eq!(state.workspace.as_ref().unwrap().connection_name, "prod");
+        update(&mut state, Action::CycleConnection(1));
+        assert_eq!(state.workspace.as_ref().unwrap().connection_name, "local");
+        update(&mut state, Action::CycleConnection(1));
+        assert_eq!(state.workspace.as_ref().unwrap().connection_name, "prod");
+        update(&mut state, Action::CycleConnection(-1));
+        assert_eq!(state.workspace.as_ref().unwrap().connection_name, "local");
+    }
+
+    #[test]
+    fn connect_index_on_open_connection_switches_without_network() {
+        let mut state = test_state();
+        update(
+            &mut state,
+            Action::Connected {
+                name: "local".into(),
+                language: QueryLanguage::Sql,
+                caps: DbCapabilities::POSTGRES,
+            },
+        );
+        state.connections.items.push(ConnectionConfig {
+            name: "local".into(),
+            database: DatabaseConfig::Postgres(PgParams {
+                host: "localhost".into(),
+                port: 5432,
+                db_name: "dbx".into(),
+                username: "neko".into(),
+                password: String::new(),
+            }),
+        });
+        state.connections.selected = 0;
+        state.screen = Screen::Connections;
+        let effects = update(&mut state, Action::ConnectIndex(0));
+        assert!(
+            !effects.iter().any(|e| matches!(e, Effect::Connect { .. })),
+            "already-open connection must switch locally, not reconnect"
+        );
+        assert!(matches!(state.screen, Screen::Workspace));
+        assert_eq!(state.workspace.as_ref().unwrap().connection_name, "local");
+        assert!(state.connections.connecting.is_none());
+    }
+
+    #[test]
+    fn disconnect_clears_connection_cache() {
+        let mut state = test_state();
+        update(
+            &mut state,
+            Action::Connected {
+                name: "local".into(),
+                language: QueryLanguage::Sql,
+                caps: DbCapabilities::POSTGRES,
+            },
+        );
+        update(
+            &mut state,
+            Action::Connected {
+                name: "prod".into(),
+                language: QueryLanguage::Sql,
+                caps: DbCapabilities::POSTGRES,
+            },
+        );
+        update(&mut state, Action::SwitchConnection { name: "prod".into() });
+        update(&mut state, Action::Disconnect);
+        let ws = state.workspace.as_ref().unwrap();
+        assert_eq!(ws.connection_name, "local");
+        assert!(!ws.open_connections.contains(&"prod".to_string()));
+        assert!(!ws.explorer_cache.contains_key("prod"));
+        assert!(!ws.schema_caches.contains_key("prod"));
+        assert!(!ws.caps.contains_key("prod"));
+    }
+
+    fn connect_with_caps(state: &mut State, caps: DbCapabilities) {
+        update(
+            state,
+            Action::Connected {
+                name: "local".into(),
+                language: QueryLanguage::Sql,
+                caps,
+            },
+        );
+    }
+
+    #[test]
+    fn cancel_capability_is_opt_in() {
+        const { assert!(DbCapabilities::POSTGRES.cancel) };
+        assert!(!DbCapabilities::default().cancel);
+
+        let mut state = test_state();
+        connect_with_caps(&mut state, DbCapabilities::default());
+        // Redis-like drivers must not promise cancellation.
+        assert!(!db_caps(&state, "local").cancel);
+        // Unknown connections degrade to all-false.
+        assert!(!db_caps(&state, "nope").cancel);
+    }
+
+    fn notice_contains(state: &State, needle: &str) -> bool {
+        state
+            .notice
+            .as_ref()
+            .is_some_and(|n| n.message.contains(needle))
+    }
+
+    #[test]
+    fn transaction_mode_gated_without_capability() {
+        let mut state = test_state();
+        connect_with_caps(&mut state, DbCapabilities::default());
+        let effects = update(&mut state, Action::ToggleTransaction);
+        assert!(effects.is_empty());
+        assert!(notice_contains(&state, "not supported"));
+
+        let mut pg = test_state();
+        connect_with_caps(&mut pg, DbCapabilities::POSTGRES);
+        let effects = update(&mut pg, Action::ToggleTransaction);
+        assert!(effects
+            .iter()
+            .any(|e| matches!(e, Effect::ToggleTransaction { .. })));
+    }
+
+    #[test]
+    fn explain_analyze_gated_without_capability() {
+        let mut state = test_state();
+        connect_with_caps(&mut state, DbCapabilities::default());
+        update(&mut state, Action::NewQueryTab);
+        state.workspace.as_mut().unwrap().active_mut().unwrap().editor
+            .set_text("SELECT 1;");
+        let effects = update(&mut state, Action::ExplainAnalyze);
+        assert!(effects.is_empty());
+        assert!(notice_contains(&state, "EXPLAIN ANALYZE"));
+    }
+
+    #[test]
+    fn run_all_gated_without_multi_statement_capability() {
+        let mut state = test_state();
+        connect_with_caps(&mut state, DbCapabilities::default());
+        update(&mut state, Action::NewQueryTab);
+        state.workspace.as_mut().unwrap().active_mut().unwrap().editor
+            .set_text("SELECT 1;\nSELECT 2;");
+        let effects = update(&mut state, Action::ExecuteQuery { run_all: true });
+        assert!(effects.is_empty());
+        assert!(notice_contains(&state, "multi-statement"));
+        // Single-statement execution must keep working on capped connections.
+        let effects = update(&mut state, Action::ExecuteQuery { run_all: false });
+        assert!(effects.iter().any(|e| matches!(e, Effect::RunQuery { .. })));
+    }
+
+    #[test]
+    fn sql_guards_skipped_without_capability() {
+        let mut state = test_state();
+        connect_with_caps(&mut state, DbCapabilities::default());
+        update(&mut state, Action::NewQueryTab);
+        state.workspace.as_mut().unwrap().active_mut().unwrap().editor
+            .set_text("DELETE FROM users;");
+        let effects = update(&mut state, Action::ExecuteQuery { run_all: false });
+        assert!(!matches!(state.dialog, Some(Dialog::ConfirmDestructiveSql { .. })));
+        assert!(effects.iter().any(|e| matches!(e, Effect::RunQuery { .. })));
+    }
+
+    #[test]
+    fn row_editing_and_fk_jump_gated_without_capability() {
+        let mut state = test_state();
+        connect_with_caps(&mut state, DbCapabilities::default());
+        let effects = update(&mut state, Action::OpenEditCell);
+        assert!(effects.is_empty());
+        assert!(notice_contains(&state, "not supported"));
+        let effects = update(&mut state, Action::OpenDeleteRow);
+        assert!(effects.is_empty());
+        let effects = update(&mut state, Action::JumpForeignKey);
+        assert!(effects.is_empty());
+        assert!(notice_contains(&state, "not supported"));
+    }
+
+    #[test]
+    fn form_builds_redis_connection() {
+        let mut state = test_state();
+        update(&mut state, Action::OpenNewConnection);
+        // Cycle to Redis: port 5432 -> 6379 and db "postgres" -> index "0".
+        update(&mut state, Action::FormCycleDriver(1));
+        for c in "cache".chars() {
+            update(&mut state, Action::FormChar(c));
+        }
+        let effects = update(&mut state, Action::FormSubmit);
+        assert!(effects.iter().any(|e| matches!(e, Effect::SaveConfig { .. })));
+        let cfg = state.connections.items.last().unwrap();
+        assert_eq!(cfg.name, "cache");
+        match &cfg.database {
+            DatabaseConfig::Redis(p) => {
+                assert_eq!(p.host, "127.0.0.1");
+                assert_eq!(p.port, 6379);
+                assert_eq!(p.db, 0);
+            }
+            other => panic!("expected redis, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn redis_db_field_validated_and_driver_row_not_typed() {
+        let mut state = test_state();
+        update(&mut state, Action::OpenNewConnection);
+        update(&mut state, Action::FormCycleDriver(1));
+        // Driver row (index 6) ignores typing.
+        for _ in 0..6 {
+            update(&mut state, Action::FormFieldMove(1));
+        }
+        update(&mut state, Action::FormChar('x'));
+        update(&mut state, Action::FormBackspace);
+        {
+            let Some(Dialog::ConnectionForm(form)) = &state.dialog else {
+                panic!("form should be open");
+            };
+            assert_eq!(form.active_field, 6);
+            assert!(form.fields[0].is_empty());
+        }
+        // Back on the name field, submit without a name -> error, not added.
+        update(&mut state, Action::FormFieldMove(-6));
+        update(&mut state, Action::FormSubmit);
+        let Some(Dialog::ConnectionForm(form)) = &state.dialog else {
+            panic!("form should stay open on validation error");
+        };
+        assert!(form.error.is_some());
+        assert_eq!(state.connections.items.len(), 0);
+        // Cycling back to Postgres restores the default port.
+        update(&mut state, Action::FormCycleDriver(-1));
+        let Some(Dialog::ConnectionForm(form)) = &state.dialog else {
+            panic!("form should be open");
+        };
+        assert!(matches!(
+            form.driver,
+            crate::state::connections::FormDriver::Postgres
+        ));
+        assert_eq!(form.fields[2], "5432");
     }
 }

@@ -150,6 +150,8 @@ mod tests {
             ],
             affected_rows: 2,
             has_more: false,
+            primary_keys: vec![],
+            foreign_keys: vec![],
         }
     }
 

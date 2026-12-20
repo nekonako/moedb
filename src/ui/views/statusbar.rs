@@ -6,6 +6,7 @@ use ratatui::{
     widgets::Paragraph,
 };
 
+use crate::database::DbCapabilities;
 use crate::state::{Focus, NoticeKind, State, TabKind};
 use crate::ui::theme::{ACCENT, ERROR, MUTED, SUCCESS, WARN};
 
@@ -98,6 +99,48 @@ fn active_mode(state: &State) -> (&'static str, Color) {
     }
 }
 
+/// Editor hints for full-SQL connections (PostgreSQL): EXPLAIN + cancel.
+const EDITOR_HINTS_FULL: &[(&str, &str)] = &[
+    ("F5/^R", "run"),
+    ("F7", "explain"),
+    ("^S", "save"),
+    ("F6/^X", "cancel"),
+    ("^P/^N", "hist"),
+    ("Esc", "results"),
+];
+/// Same, minus cancellation (driver has no query canceller).
+const EDITOR_HINTS_NO_CANCEL: &[(&str, &str)] = &[
+    ("F5/^R", "run"),
+    ("F7", "explain"),
+    ("^S", "save"),
+    ("^P/^N", "hist"),
+    ("Esc", "results"),
+];
+/// Same, minus EXPLAIN (driver has no EXPLAIN ANALYZE).
+const EDITOR_HINTS_NO_EXPLAIN: &[(&str, &str)] = &[
+    ("F5/^R", "run"),
+    ("^S", "save"),
+    ("F6/^X", "cancel"),
+    ("^P/^N", "hist"),
+    ("Esc", "results"),
+];
+/// Console-only drivers (Redis & friends): run/save/history/results only.
+const EDITOR_HINTS_PLAIN: &[(&str, &str)] = &[
+    ("F5/^R", "run"),
+    ("^S", "save"),
+    ("^P/^N", "hist"),
+    ("Esc", "results"),
+];
+
+fn editor_hints(caps: DbCapabilities) -> &'static [(&'static str, &'static str)] {
+    match (caps.explain_analyze, caps.cancel) {
+        (true, true) => EDITOR_HINTS_FULL,
+        (true, false) => EDITOR_HINTS_NO_CANCEL,
+        (false, true) => EDITOR_HINTS_NO_EXPLAIN,
+        (false, false) => EDITOR_HINTS_PLAIN,
+    }
+}
+
 fn context_hints(state: &State) -> &'static [(&'static str, &'static str)] {
     match state.focus {
         Focus::Explorer => &[
@@ -109,14 +152,20 @@ fn context_hints(state: &State) -> &'static [(&'static str, &'static str)] {
             ("^K", "palette"),
             ("?", "help"),
         ],
-        Focus::Editor => &[
-            ("F5/^R", "run"),
-            ("F7", "explain"),
-            ("^S", "save"),
-            ("F6/^X", "cancel"),
-            ("^P/^N", "hist"),
-            ("Esc", "results"),
-        ],
+        Focus::Editor => {
+            let caps = state
+                .workspace
+                .as_ref()
+                .map(|ws| {
+                    let conn = ws
+                        .active()
+                        .map(|t| t.connection_name.as_str())
+                        .unwrap_or(ws.connection_name.as_str());
+                    ws.caps_for(conn)
+                })
+                .unwrap_or_default();
+            editor_hints(caps)
+        }
         Focus::Results => {
             let is_table = state
                 .workspace
@@ -146,5 +195,36 @@ fn context_hints(state: &State) -> &'static [(&'static str, &'static str)] {
                 ]
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn editor_hints_gate_driver_features() {
+        let pg = DbCapabilities {
+            explain_analyze: true,
+            cancel: true,
+            ..DbCapabilities::default()
+        };
+        let hints = editor_hints(pg);
+        assert!(hints.iter().any(|(k, _)| *k == "F7"));
+        assert!(hints.iter().any(|(k, _)| *k == "F6/^X"));
+
+        let redis = DbCapabilities::default();
+        let hints = editor_hints(redis);
+        assert!(!hints.iter().any(|(k, _)| *k == "F7"));
+        assert!(!hints.iter().any(|(k, _)| *k == "F6/^X"));
+        assert!(hints.iter().any(|(k, _)| *k == "F5/^R"));
+
+        let mixed = DbCapabilities {
+            cancel: true,
+            ..DbCapabilities::default()
+        };
+        let hints = editor_hints(mixed);
+        assert!(hints.iter().any(|(k, _)| *k == "F6/^X"));
+        assert!(!hints.iter().any(|(k, _)| *k == "F7"));
     }
 }

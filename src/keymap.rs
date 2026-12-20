@@ -76,13 +76,14 @@ fn map_dialog(dialog: &Dialog, key: KeyEvent, ctrl: bool) -> Vec<Action> {
             _ => vec![],
         },
 
-        Dialog::ConnectionForm(form) => match key.code {
+        Dialog::ConnectionForm(_) => match key.code {
             KeyCode::Esc => vec![Action::CloseDialog],
             KeyCode::Tab | KeyCode::Down => vec![Action::FormFieldMove(1)],
             KeyCode::BackTab | KeyCode::Up => vec![Action::FormFieldMove(-1)],
-            KeyCode::Left | KeyCode::Right if form.active_field == 6 => vec![Action::FormCycleSsl],
             KeyCode::Char('u') if ctrl => vec![Action::FormClearField],
             KeyCode::Char('l') if ctrl => vec![Action::OpenUrlImport],
+            KeyCode::Left => vec![Action::FormCycleDriver(-1)],
+            KeyCode::Right => vec![Action::FormCycleDriver(1)],
             KeyCode::Enter => vec![Action::FormSubmit],
             KeyCode::Backspace => vec![Action::FormBackspace],
             KeyCode::Char(c) if !ctrl => vec![Action::FormChar(c)],
@@ -213,6 +214,7 @@ fn map_workspace(state: &State, key: KeyEvent, ctrl: bool, alt: bool, shift: boo
             KeyCode::Char('b') => return vec![Action::ToggleSidebar],
             KeyCode::Char('s') => return vec![Action::OpenSaveQueryPrompt],
             KeyCode::Char('x') => return vec![Action::CancelQuery],
+            KeyCode::Char('o') => return vec![Action::CycleConnection(1)],
             KeyCode::Tab => return vec![Action::CycleTab(1)],
             KeyCode::BackTab => return vec![Action::CycleTab(-1)],
             _ => {}
@@ -227,17 +229,45 @@ fn map_workspace(state: &State, key: KeyEvent, ctrl: bool, alt: bool, shift: boo
     }
 
     match state.focus {
-        Focus::Editor => map_editor(key, ctrl, alt),
+        Focus::Editor => map_editor(state, key, ctrl, alt),
         Focus::Explorer => map_explorer(state, key, ctrl),
         Focus::Results => map_results(state, key, ctrl),
     }
 }
 
-fn map_editor(key: KeyEvent, ctrl: bool, alt: bool) -> Vec<Action> {
+fn map_editor(state: &State, key: KeyEvent, ctrl: bool, alt: bool) -> Vec<Action> {
+    // While the completion popup is visible, its navigation/accept keys win
+    // over the editor. Any other character falls through to normal editing,
+    // which live-filters the popup via the EditorChar pipeline.
+    if state
+        .workspace
+        .as_ref()
+        .map(|w| w.completion.visible())
+        .unwrap_or(false)
+    {
+        let actions = match key.code {
+            KeyCode::Esc => vec![Action::CompletionClose],
+            KeyCode::Enter => vec![Action::CompletionAccept],
+            KeyCode::Tab => vec![Action::CompletionMove(1)],
+            KeyCode::BackTab => vec![Action::CompletionMove(-1)],
+            KeyCode::Down => vec![Action::CompletionMove(1)],
+            KeyCode::Up => vec![Action::CompletionMove(-1)],
+            KeyCode::PageDown => vec![Action::CompletionMove(5)],
+            KeyCode::PageUp => vec![Action::CompletionMove(-5)],
+            KeyCode::Char('n') if ctrl => vec![Action::CompletionMove(1)],
+            KeyCode::Char('p') if ctrl => vec![Action::CompletionMove(-1)],
+            KeyCode::Char('e') if alt => vec![Action::CompletionAccept],
+            KeyCode::Char(' ') if ctrl => vec![Action::CompletionAccept],
+            _ => vec![],
+        };
+        if !actions.is_empty() {
+            return actions;
+        }
+    }
     match key.code {
+        KeyCode::Char(' ') if ctrl => vec![Action::ToggleCompletion],
         KeyCode::Esc => vec![Action::FocusNext],
         KeyCode::Enter if alt => vec![Action::ExecuteQuery { run_all: true }],
-        KeyCode::Enter if ctrl => vec![Action::ExecuteQuery { run_all: false }],
         KeyCode::Char('r') if ctrl => vec![Action::ExecuteQuery { run_all: false }],
         KeyCode::Enter => vec![Action::EditorNewline],
         KeyCode::Tab => vec![Action::EditorInsertTab],
@@ -246,6 +276,9 @@ fn map_editor(key: KeyEvent, ctrl: bool, alt: bool) -> Vec<Action> {
         KeyCode::Backspace => vec![Action::EditorBackspace],
         KeyCode::Delete => vec![Action::EditorDelete],
         KeyCode::Char('u') if ctrl => vec![Action::EditorKillLineStart],
+        KeyCode::Char('z') if ctrl => vec![Action::EditorUndo],
+        KeyCode::Char('y') if ctrl => vec![Action::EditorRedo],
+        KeyCode::Char('Z') if ctrl => vec![Action::EditorRedo],
         KeyCode::Char('a') if ctrl => vec![Action::EditorMoveHome],
         KeyCode::Char('e') if ctrl => vec![Action::EditorMoveEnd],
         KeyCode::Char('v') if ctrl => vec![Action::EditorPaste],

@@ -18,42 +18,6 @@ pub struct ConnectionConfig {
     pub database: DatabaseConfig,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum SslMode {
-    #[default]
-    Disable,
-    Prefer,
-    Require,
-}
-
-impl SslMode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Disable => "disable",
-            Self::Prefer => "prefer",
-            Self::Require => "require",
-        }
-    }
-
-    pub fn parse(s: &str) -> Result<Self, String> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "" | "disable" => Ok(Self::Disable),
-            "prefer" | "allow" => Ok(Self::Prefer),
-            "require" | "verify-ca" | "verify-full" => Ok(Self::Require),
-            other => Err(format!("Unsupported sslmode '{other}' (use disable, prefer, or require)")),
-        }
-    }
-
-    pub fn cycle(self) -> Self {
-        match self {
-            Self::Disable => Self::Prefer,
-            Self::Prefer => Self::Require,
-            Self::Require => Self::Disable,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PgParams {
@@ -62,45 +26,50 @@ pub struct PgParams {
     pub db_name: String,
     pub username: String,
     pub password: String,
-    #[serde(default)]
-    pub ssl_mode: SslMode,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RedisParams {
+    pub host: String,
+    pub port: u16,
+    pub db: u16,
+    pub password: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "driver", rename_all = "kebab-case")]
 pub enum DatabaseConfig {
     Postgres(PgParams),
+    Redis(RedisParams),
 }
 
 impl DatabaseConfig {
     pub fn driver_name(&self) -> &'static str {
         match self {
             Self::Postgres(_) => "PostgreSQL",
+            Self::Redis(_) => "Redis",
         }
     }
 
     pub fn driver_key(&self) -> &'static str {
         match self {
             Self::Postgres(_) => "postgres",
+            Self::Redis(_) => "redis",
         }
     }
 
     pub fn endpoint(&self) -> String {
         match self {
-            Self::Postgres(p) => {
-                if p.ssl_mode == SslMode::Disable {
-                    format!("{}:{}/{}", p.host, p.port, p.db_name)
-                } else {
-                    format!("{}:{}/{}?sslmode={}", p.host, p.port, p.db_name, p.ssl_mode.as_str())
-                }
-            }
+            Self::Postgres(p) => format!("{}:{}/{}", p.host, p.port, p.db_name),
+            Self::Redis(p) => format!("{}:{}/{}", p.host, p.port, p.db),
         }
     }
 }
 
 /// Parse a PostgreSQL URI (`postgres://` or `postgresql://`) into `PgParams`.
 /// Supports percent-encoded user/password/db, optional port (default 5432),
-/// IPv6 bracketed hosts, and `?sslmode=disable|prefer|require`.
+/// IPv6 bracketed hosts, and accepts (but ignores) legacy `?sslmode=...`.
 pub fn parse_postgres_url(raw: &str) -> Result<PgParams, String> {
     let trimmed = raw.trim();
     let rest = trimmed
@@ -167,16 +136,8 @@ pub fn parse_postgres_url(raw: &str) -> Result<PgParams, String> {
         percent_decode(path)?
     };
 
-    let mut ssl_mode = SslMode::Disable;
-    if let Some(q) = query {
-        for pair in q.split('&') {
-            if let Some((k, v)) = pair.split_once('=')
-                && k.eq_ignore_ascii_case("sslmode")
-            {
-                ssl_mode = SslMode::parse(v)?;
-            }
-        }
-    }
+    // Query parameters (e.g. legacy `?sslmode=...`) are accepted but ignored.
+    let _ = query;
 
     Ok(PgParams {
         host,
@@ -184,7 +145,6 @@ pub fn parse_postgres_url(raw: &str) -> Result<PgParams, String> {
         db_name,
         username,
         password,
-        ssl_mode,
     })
 }
 
@@ -245,7 +205,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_postgres_url_with_sslmode_and_encoding() {
+    fn parses_postgres_url_with_encoding_and_ignores_query_params() {
         let p = parse_postgres_url(
             "postgresql://admin:p%40ss%3A1@db.example.com:6543/my_app?sslmode=require",
         )
@@ -255,7 +215,6 @@ mod tests {
         assert_eq!(p.host, "db.example.com");
         assert_eq!(p.port, 6543);
         assert_eq!(p.db_name, "my_app");
-        assert_eq!(p.ssl_mode, SslMode::Require);
     }
 
     #[test]
@@ -264,6 +223,5 @@ mod tests {
         assert_eq!(p.host, "::1");
         assert_eq!(p.port, 5432);
         assert_eq!(p.db_name, "testdb");
-        assert_eq!(p.ssl_mode, SslMode::Disable);
     }
 }

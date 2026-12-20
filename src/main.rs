@@ -1,6 +1,7 @@
 mod action;
 mod app;
 mod clipboard;
+mod completion;
 mod config;
 mod database;
 mod effect;

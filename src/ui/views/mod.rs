@@ -25,13 +25,18 @@ pub fn render_result(
     tab: &QueryTab,
     focused: bool,
     spinner_tick: usize,
+    can_cancel: bool,
 ) {
     let viewer = &tab.viewer;
     let title = build_results_title(tab);
     let block = panel_block(&title, focused);
 
     if viewer.loading {
-        let msg = format!(" {} Loading… (Ctrl+X to cancel)", spinner_frame(spinner_tick));
+        let msg = if can_cancel {
+            format!(" {} Loading… (Ctrl+X to cancel)", spinner_frame(spinner_tick))
+        } else {
+            format!(" {} Loading…", spinner_frame(spinner_tick))
+        };
         frame.render_widget(
             Paragraph::new(msg).style(Style::default().fg(WARN)).block(block),
             area,
@@ -90,7 +95,7 @@ pub fn render_result(
         ),
         None => {
             let empty_msg = match tab.kind {
-                TabKind::Query => "Run a query with F5 / Ctrl+R / Ctrl+Enter  ·  F7 EXPLAIN ANALYZE",
+                TabKind::Query => "Run a query with F5 / Ctrl+R / Alt+Enter  ·  F7 EXPLAIN ANALYZE",
                 TabKind::Table => "No rows",
                 TabKind::Info => "Loading schema info…",
                 TabKind::Plan => "Loading query plan…",

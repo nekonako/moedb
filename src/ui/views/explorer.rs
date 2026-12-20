@@ -10,7 +10,7 @@ use crate::database::NodeKind;
 use crate::state::explorer::{LoadState, TreeNode};
 use crate::state::{Focus, State};
 use crate::ui::components::{panel_block, spinner_frame};
-use crate::ui::theme::{ACCENT, FG, MUTED, SELECTED_BG, WARN};
+use crate::ui::theme::{ACCENT, FG, MUTED, SELECTED_MOD, WARN};
 
 pub fn render(frame: &mut Frame, area: Rect, state: &State) {
     let Some(ws) = &state.workspace else {
@@ -40,19 +40,13 @@ pub fn render(frame: &mut Frame, area: Rect, state: &State) {
     };
 
     let visible = ws.explorer.visible_paths();
-    let selected_idx = visible
-        .iter()
-        .position(|p| p == &ws.explorer.selected)
-        .unwrap_or(0);
+    let selected_idx = visible.iter().position(|p| p == &ws.explorer.selected);
 
     // Keep the selected node vertically centered/in view.
     let height = tree_area.height as usize;
-    let scroll_top = if height == 0 {
-        0
-    } else if selected_idx >= height {
-        selected_idx - height + 1
-    } else {
-        0
+    let scroll_top = match selected_idx {
+        Some(idx) if height > 0 && idx >= height => idx - height + 1,
+        _ => 0,
     };
 
     let needle = ws.explorer.search.trim().to_ascii_lowercase();
@@ -62,15 +56,7 @@ pub fn render(frame: &mut Frame, area: Rect, state: &State) {
         .take(height)
         .filter_map(|path| {
             let node = ws.explorer.node_at(path)?;
-            let is_selected = path == &ws.explorer.selected;
-            Some(node_line(
-                node,
-                path.len(),
-                is_selected,
-                focused,
-                state.spinner_tick,
-                &needle,
-            ))
+            Some(node_line(node, path.len(), state.spinner_tick, &needle))
         })
         .collect();
 
@@ -83,7 +69,26 @@ pub fn render(frame: &mut Frame, area: Rect, state: &State) {
             tree_area,
         );
     } else {
+        let rendered_len = lines.len();
         frame.render_widget(Paragraph::new(lines), tree_area);
+        // Selection chip applied after render across the full row width —
+        // same mechanism `List` uses for highlights. It overwrites every
+        // cell's fg, so the chip stays uniform (no per-span color bleed)
+        // and reaches the panel edge instead of stopping at the text.
+        if let Some(sel_idx) = selected_idx {
+            let sel_off = sel_idx - scroll_top;
+            if sel_off < rendered_len {
+                frame.buffer_mut().set_style(
+                    Rect::new(
+                        tree_area.left(),
+                        tree_area.top() + sel_off as u16,
+                        tree_area.width,
+                        1,
+                    ),
+                    Style::default().fg(ACCENT).add_modifier(SELECTED_MOD),
+                );
+            }
+        }
     }
 
     if let Some(s_area) = search_area {
@@ -96,20 +101,13 @@ pub fn render(frame: &mut Frame, area: Rect, state: &State) {
                     Style::default().fg(FG),
                 ),
             ]))
-            .style(Style::default().bg(SELECTED_BG)),
+            .style(Style::default()),
             s_area,
         );
     }
 }
 
-fn node_line(
-    node: &TreeNode,
-    depth: usize,
-    selected: bool,
-    focused: bool,
-    spinner_tick: usize,
-    needle: &str,
-) -> Line<'static> {
+fn node_line(node: &TreeNode, depth: usize, spinner_tick: usize, needle: &str) -> Line<'static> {
     let indent = "  ".repeat(depth);
 
     let (icon, icon_color) = match node.node.kind {
@@ -153,12 +151,5 @@ fn node_line(
         ));
     }
 
-    let line = Line::from(spans);
-    if selected && focused {
-        line.style(Style::default().bg(SELECTED_BG).add_modifier(Modifier::BOLD))
-    } else if selected {
-        line.style(Style::default().bg(SELECTED_BG))
-    } else {
-        line
-    }
+    Line::from(spans)
 }

@@ -118,7 +118,7 @@ pub fn clear_modal(frame: &mut Frame, area: Rect, title: &str, border_color: rat
         ))
         .borders(Borders::ALL)
         .border_style(Style::default().fg(border_color))
-        .style(Style::default().bg(MODAL_BG));
+        .style(Style::default().bg(PANEL_BG));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     inner

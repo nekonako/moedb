@@ -24,7 +24,7 @@ pub fn render(frame: &mut Frame, state: &State) {
             render_url_import(frame, area, url, error.as_deref())
         }
         Dialog::DeleteConfirm { name, .. } => render_delete_confirm(frame, area, name),
-        Dialog::Help => render_help(frame, area),
+        Dialog::Help => render_help(frame, area, state),
         Dialog::CommandPalette(pal) => render_palette(frame, area, pal),
         Dialog::Inspect {
             title,
@@ -67,18 +67,18 @@ pub fn render(frame: &mut Frame, state: &State) {
 
 fn render_connection_form(frame: &mut Frame, area: Rect, form: &ConnectionFormState) {
     let title = if form.editing_index.is_some() {
-        "Edit PostgreSQL Connection"
+        format!("Edit {} Connection", form.driver.name())
     } else {
-        "New PostgreSQL Connection"
+        format!("New {} Connection", form.driver.name())
     };
-    let modal = centered_fixed(62, 19, area);
-    let inner = clear_modal(frame, modal, title, ACCENT);
+    let modal = centered_fixed(76, 21, area);
+    let inner = clear_modal(frame, modal, &title, ACCENT);
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Length(1),
-            Constraint::Min(10),
+            Constraint::Min(12),
             Constraint::Length(1),
             Constraint::Length(1),
         ])
@@ -87,9 +87,7 @@ fn render_connection_form(frame: &mut Frame, area: Rect, form: &ConnectionFormSt
     let mut lines = Vec::new();
     for (i, label) in FORM_FIELDS.iter().enumerate() {
         let active = i == form.active_field;
-        let (shown, cursor) = if i == 6 {
-            (format!("‹ {} ›", form.ssl_mode.as_str()), "")
-        } else if i == 5 {
+        let (shown, cursor) = if i == 5 {
             ("•".repeat(form.fields[i].chars().count()), if active { "█" } else { "" })
         } else {
             (form.fields[i].clone(), if active { "█" } else { "" })
@@ -100,7 +98,9 @@ fn render_connection_form(frame: &mut Frame, area: Rect, form: &ConnectionFormSt
             Style::default().fg(MUTED)
         };
         let value_style = if active {
-            Style::default().fg(FG).bg(SELECTED_BG)
+            // Active form field: bold value + block cursor (FG-neutral,
+            // the ACCENT label above carries the interactive cue).
+            Style::default().fg(FG).add_modifier(Modifier::BOLD)
         } else {
             Style::default().fg(FG)
         };
@@ -110,6 +110,24 @@ fn render_connection_form(frame: &mut Frame, area: Rect, form: &ConnectionFormSt
         ]));
         lines.push(Line::from(""));
     }
+
+    // Driver row (row 6): cycled with Left/Right.
+    let driver_active = form.active_field == FORM_FIELDS.len();
+    let driver_label_style = if driver_active {
+        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(MUTED)
+    };
+    let driver_value_style = if driver_active {
+        Style::default().fg(FG).add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(FG)
+    };
+    lines.push(Line::from(vec![
+        Span::styled(format!("  {:<10} ", "Driver"), driver_label_style),
+        Span::styled(format!(" {} ", form.driver.name()), driver_value_style),
+    ]));
+    lines.push(Line::from(""));
 
     frame.render_widget(Paragraph::new(lines), chunks[1]);
 
@@ -128,8 +146,8 @@ fn render_connection_form(frame: &mut Frame, area: Rect, form: &ConnectionFormSt
         chunks[3],
         &[
             ("Tab/↑↓", "field"),
+            ("←/→", "driver"),
             ("Ctrl+L", "URL"),
-            ("←/→", "ssl"),
             ("Enter", "save"),
             ("Esc", "cancel"),
         ],
@@ -141,13 +159,13 @@ fn render_url_import(frame: &mut Frame, area: Rect, url: &str, error: Option<&st
     let inner = clear_modal(frame, modal, "Import PostgreSQL URL", ACCENT);
     let mut lines = vec![
         Line::from(Span::styled(
-            "  Paste postgres://user:pass@host:port/db?sslmode=disable",
+            "  Paste postgres://user:pass@host:port/db",
             Style::default().fg(MUTED),
         )),
         Line::from(""),
         Line::from(Span::styled(
             format!("  {url}█ "),
-            Style::default().fg(FG).bg(SELECTED_BG),
+            Style::default().fg(ACCENT),
         )),
         Line::from(""),
     ];
@@ -204,12 +222,10 @@ fn render_palette(frame: &mut Frame, area: Rect, pal: &PaletteState) {
 
     let lines: Vec<Line> = filtered
         .iter()
-        .enumerate()
         .skip(scroll_top)
         .take(max_rows)
-        .map(|(vis_i, &idx)| {
+        .map(|&idx| {
             let item = &pal.items[idx];
-            let selected = vis_i == pal.selected;
             let cat_color = match item.category {
                 "TABLE" => SUCCESS,
                 "TAB" => ACCENT,
@@ -218,18 +234,14 @@ fn render_palette(frame: &mut Frame, area: Rect, pal: &PaletteState) {
                 "HIST" => MUTED,
                 _ => FG,
             };
-            let mut line = Line::from(vec![
+            Line::from(vec![
                 Span::styled(
                     format!("  {:<7}", item.category),
                     Style::default().fg(cat_color).add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(format!("{:<36}", item.label), Style::default().fg(FG)),
                 Span::styled(format!(" {}", item.detail), Style::default().fg(MUTED)),
-            ]);
-            if selected {
-                line = line.style(Style::default().bg(CELL_SELECTED_BG).add_modifier(Modifier::BOLD));
-            }
-            line
+            ])
         })
         .collect();
 
@@ -240,6 +252,20 @@ fn render_palette(frame: &mut Frame, area: Rect, pal: &PaletteState) {
         );
     } else {
         frame.render_widget(Paragraph::new(lines), chunks[2]);
+        // Full-width selection chip (List-style post-render) so the
+        // selected palette row is one uniform accent band.
+        let sel_off = pal.selected.saturating_sub(scroll_top);
+        if max_rows > 0 && sel_off < max_rows {
+            frame.buffer_mut().set_style(
+                Rect::new(
+                    chunks[2].left(),
+                    chunks[2].top() + sel_off as u16,
+                    chunks[2].width,
+                    1,
+                ),
+                Style::default().fg(ACCENT).add_modifier(SELECTED_MOD),
+            );
+        }
     }
 
     footer(
@@ -298,7 +324,9 @@ fn render_edit_cell(
         Line::from(Span::styled("  New value:", Style::default().fg(MUTED))),
         Line::from(Span::styled(
             format!("  {displayed} "),
-            Style::default().fg(if is_null { WARN } else { FG }).bg(SELECTED_BG),
+            Style::default()
+                .fg(if is_null { WARN } else { FG })
+                .add_modifier(Modifier::BOLD),
         )),
         Line::from(""),
         Line::from(Span::styled("  SQL Preview:", Style::default().fg(MUTED))),
@@ -397,7 +425,7 @@ fn render_export_prompt(frame: &mut Frame, area: Rect, path: &str, error: Option
         Line::from(""),
         Line::from(Span::styled(
             format!("  {path}█ "),
-            Style::default().fg(FG).bg(SELECTED_BG),
+            Style::default().fg(ACCENT),
         )),
         Line::from(""),
     ];
@@ -426,7 +454,7 @@ fn render_save_query_prompt(frame: &mut Frame, area: Rect, name: &str, error: Op
         Line::from(""),
         Line::from(Span::styled(
             format!("  {name}█ "),
-            Style::default().fg(FG).bg(SELECTED_BG),
+            Style::default().fg(ACCENT),
         )),
         Line::from(""),
     ];
@@ -455,7 +483,7 @@ fn render_filter_prompt(frame: &mut Frame, area: Rect, value: &str) {
         Line::from(""),
         Line::from(vec![
             Span::styled("  WHERE ", Style::default().fg(SQL_KEYWORD).add_modifier(Modifier::BOLD)),
-            Span::styled(format!("{value}█ "), Style::default().fg(FG).bg(SELECTED_BG)),
+            Span::styled(format!("{value}█ "), Style::default().fg(ACCENT)),
         ]),
         Line::from(""),
         Line::from(Span::styled(
@@ -466,17 +494,39 @@ fn render_filter_prompt(frame: &mut Frame, area: Rect, value: &str) {
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-fn render_help(frame: &mut Frame, area: Rect) {
+fn render_help(frame: &mut Frame, area: Rect, state: &State) {
     let modal = centered_rect(84, 86, area);
     let inner = clear_modal(frame, modal, "Keybindings", ACCENT);
 
-    let sections = vec![
+    // Feature lines follow the active connection's capabilities; with no DB
+    // attached yet, document the full set.
+    let (explain, cancel) = match state.workspace.as_ref() {
+        Some(ws) => {
+            let caps = ws.caps_for(&ws.connection_name);
+            (caps.explain_analyze, caps.cancel)
+        }
+        None => (true, true),
+    };
+
+    frame.render_widget(Paragraph::new(help_sections(explain, cancel)), inner);
+}
+
+fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>> {
+    let explain_cancel = match (explain_analyze, cancel) {
+        (true, true) => kv("F7 / F6 / ^S", "EXPLAIN ANALYZE / cancel query / save snippet"),
+        (true, false) => kv("F7 / ^S", "EXPLAIN ANALYZE / save snippet"),
+        (false, true) => kv("F6 / ^S", "cancel query / save snippet"),
+        (false, false) => kv("^S", "save snippet"),
+    };
+
+    let mut sections = vec![
         section("GLOBAL / LAYOUT"),
         kv("Ctrl+K / :", "Command Palette (tables, tabs, saved SQL, history)"),
         kv("1/2/3  Tab/S-Tab", "Focus Explorer / Editor / Results"),
         kv("t / Ctrl+T / ^W", "New query tab / close active tab"),
         kv("[ / ]  Ctrl+Tab", "Previous / next tab (multi-connection aware)"),
         kv("b / z / T / M", "Sidebar / zoom / toggle TX / add parallel DB"),
+        kv("Ctrl+O", "Cycle between open connections (switch instantly)"),
         kv("C / q / Ctrl+C", "Disconnect active DB / quit dbx"),
         Line::from(""),
         section("CONNECTIONS"),
@@ -490,9 +540,12 @@ fn render_help(frame: &mut Frame, area: Rect) {
         Line::from(""),
         section("QUERY EDITOR"),
         kv("F5/^R/^↵  Alt+↵", "Run stmt at cursor / run all statements"),
-        kv("F7 / F6 / ^S", "EXPLAIN ANALYZE / cancel query / save snippet"),
-        kv("Ctrl+P / Ctrl+N", "Persistent query history prev / next"),
+    ];
+    sections.push(explain_cancel);
+    sections.extend_from_slice(&[
+        kv("Ctrl+Space / ^P/^N", "Completion popup / query history prev / next"),
         kv("Ctrl+V / Ctrl+U", "Paste register / kill line start"),
+        kv("Ctrl+Z / Ctrl+Y", "Undo / redo (coalesced runs)"),
         Line::from(""),
         section("RESULTS GRID (Mouse click & scroll enabled)"),
         kv("h/j/k/l  0/$  gg/G", "Move cell / jump columns & rows"),
@@ -500,9 +553,8 @@ fn render_help(frame: &mut Frame, area: Rect) {
         kv("< / > / = / F", "Shrink / widen / reset col / freeze col 1"),
         kv("o / f / / / n/p", "Sort / WHERE filter / search / DB page"),
         kv("v / V / y / Y / x", "Inspect cell/row / yank cell/row / export CSV/JSON"),
-    ];
-
-    frame.render_widget(Paragraph::new(sections), inner);
+    ]);
+    sections
 }
 
 fn section(title: &str) -> Line<'static> {
