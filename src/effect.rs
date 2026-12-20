@@ -435,13 +435,12 @@ pub fn spawn(
                     )
                 };
                 let exec_res = match executor {
-                    Some(mut e) if auto_tx => run_in_transaction(&mut e, &sql)
-                        .await
-                        .0
-                        .map(|v| match v {
+                    Some(mut e) if auto_tx => {
+                        run_in_transaction(&mut e, &sql).await.0.map(|v| match v {
                             ResultView::Text(msg) => msg,
                             _ => "OK".into(),
-                        }),
+                        })
+                    }
                     Some(mut e) => match e.query(&sql).await {
                         Ok(ResultView::Text(msg)) => Ok(msg),
                         Ok(_) => Ok("OK".into()),

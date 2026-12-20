@@ -515,11 +515,10 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
             // Mode guard: read-only connections refuse row edits (fail-closed).
             // Runs BEFORE `viewer.begin()` so a refused edit never leaves the
             // loading spinner stuck (no effect would ever report back).
-            let ro = ws
-                .tabs
-                .iter()
-                .find(|t| t.id == tab_id)
-                .is_some_and(|t| ws.mode_for(&t.connection_name) == crate::mode::DbMode::ReadOnly);
+            let ro =
+                ws.tabs.iter().find(|t| t.id == tab_id).is_some_and(|t| {
+                    ws.mode_for(&t.connection_name) == crate::mode::DbMode::ReadOnly
+                });
             if ro {
                 state.set_notice(
                     NoticeKind::Error,
@@ -598,11 +597,10 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
             // Mode guard: read-only connections refuse row deletion (fail-closed).
             // Runs BEFORE `viewer.begin()` so a refused delete never leaves the
             // loading spinner stuck (no effect would ever report back).
-            let ro = ws
-                .tabs
-                .iter()
-                .find(|t| t.id == tab_id)
-                .is_some_and(|t| ws.mode_for(&t.connection_name) == crate::mode::DbMode::ReadOnly);
+            let ro =
+                ws.tabs.iter().find(|t| t.id == tab_id).is_some_and(|t| {
+                    ws.mode_for(&t.connection_name) == crate::mode::DbMode::ReadOnly
+                });
             if ro {
                 state.set_notice(
                     NoticeKind::Error,

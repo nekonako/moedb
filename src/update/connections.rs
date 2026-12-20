@@ -91,9 +91,7 @@ fn apply_mode(
 fn mode_notice(target: crate::mode::DbMode) -> &'static str {
     match target {
         crate::mode::DbMode::ReadOnly => "Read-Only mode — write statements are blocked",
-        crate::mode::DbMode::ReadWrite => {
-            "Read-Write mode — writes run in automatic transactions"
-        }
+        crate::mode::DbMode::ReadWrite => "Read-Write mode — writes run in automatic transactions",
     }
 }
 

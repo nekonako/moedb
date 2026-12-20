@@ -16,7 +16,7 @@ pub trait QueryCanceller: Send + Sync {
 /// Default is all-false: drivers opt in explicitly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct DbCapabilities {
-    /// BEGIN/COMMIT via transaction mode.
+    /// Supports transactions (writes are auto-wrapped in BEGIN…COMMIT).
     pub transactions: bool,
     /// EXPLAIN ANALYZE (F7).
     pub explain_analyze: bool,

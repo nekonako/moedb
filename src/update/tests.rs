@@ -813,14 +813,10 @@ fn redis_db_field_validated_and_driver_row_not_typed() {
     assert_eq!(form.fields[2], "5432");
 }
 
-// ---------- Phase 1: DB mode guards ----------
+// ---------- DB mode guards ----------
 
 fn mode_of(state: &State, conn: &str) -> crate::mode::DbMode {
-    state
-        .workspace
-        .as_ref()
-        .unwrap()
-        .mode_for(conn)
+    state.workspace.as_ref().unwrap().mode_for(conn)
 }
 
 fn set_editor(state: &mut State, sql: &str) {
@@ -939,9 +935,11 @@ fn read_only_blocks_row_edit_submit() {
         pk_conditions: vec![("id".into(), "1".into())],
     });
     let effects = update(&mut state, Action::EditCellSubmit);
-    assert!(effects
-        .iter()
-        .any(|e| matches!(e, Effect::RunDmlAndRefresh { .. })));
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::RunDmlAndRefresh { .. }))
+    );
 }
 
 #[test]
@@ -1004,7 +1002,6 @@ fn cancel_query_dismisses_stuck_results_spinner() {
         "CancelQuery must dismiss a stuck results spinner"
     );
 }
-
 
 #[test]
 fn redis_read_only_guard_uses_command_whitelist() {

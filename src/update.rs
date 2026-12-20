@@ -23,9 +23,7 @@ use crate::completion;
 use crate::database::DbCapabilities;
 use crate::effect::Effect;
 use crate::state::explorer::{LoadState, TreeNode};
-use crate::state::{
-    Focus, PaletteItem, PaletteTarget, State, TabKind, WorkspaceState,
-};
+use crate::state::{Focus, PaletteItem, PaletteTarget, State, TabKind, WorkspaceState};
 
 /// Route an action to its domain handler and unwrap the effect list.
 ///

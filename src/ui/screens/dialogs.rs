@@ -89,7 +89,10 @@ fn render_connection_form(frame: &mut Frame, area: Rect, form: &ConnectionFormSt
     for (i, label) in FORM_FIELDS.iter().enumerate() {
         let active = i == form.active_field;
         let (shown, cursor) = if i == 5 {
-            ("•".repeat(form.fields[i].chars().count()), if active { "█" } else { "" })
+            (
+                "•".repeat(form.fields[i].chars().count()),
+                if active { "█" } else { "" },
+            )
         } else {
             (form.fields[i].clone(), if active { "█" } else { "" })
         };
@@ -200,7 +203,10 @@ fn render_palette(frame: &mut Frame, area: Rect, pal: &PaletteState) {
 
     frame.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled("  > ", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "  > ",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(format!("{}█", pal.query), Style::default().fg(FG)),
         ])),
         chunks[0],
@@ -283,14 +289,23 @@ fn render_delete_confirm(frame: &mut Frame, area: Rect, name: &str) {
         Line::from(""),
         Line::from(vec![
             Span::styled("  Delete ", Style::default().fg(FG)),
-            Span::styled(name, Style::default().fg(ERROR).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                name,
+                Style::default().fg(ERROR).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(" from config.toml?", Style::default().fg(FG)),
         ]),
         Line::from(""),
         Line::from(vec![
-            Span::styled("  y / Enter", Style::default().fg(ERROR).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "  y / Enter",
+                Style::default().fg(ERROR).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(" delete    ", Style::default().fg(MUTED)),
-            Span::styled("n / Esc", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "n / Esc",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(" cancel", Style::default().fg(MUTED)),
         ]),
     ];
@@ -356,9 +371,15 @@ fn render_delete_row_confirm(frame: &mut Frame, area: Rect, sql: &str) {
         Line::from(Span::styled(format!("  {sql}"), Style::default().fg(ERROR))),
         Line::from(""),
         Line::from(vec![
-            Span::styled("  y / Enter", Style::default().fg(ERROR).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "  y / Enter",
+                Style::default().fg(ERROR).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(" delete & refresh    ", Style::default().fg(MUTED)),
-            Span::styled("n / Esc", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "n / Esc",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(" cancel", Style::default().fg(MUTED)),
         ]),
     ];
@@ -380,9 +401,15 @@ fn render_mode_switch_confirm(frame: &mut Frame, area: Rect, target: crate::mode
         )),
         Line::from(""),
         Line::from(vec![
-            Span::styled("  Enter", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "  Enter",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(" confirm    ", Style::default().fg(MUTED)),
-            Span::styled("Esc", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "Esc",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(" cancel", Style::default().fg(MUTED)),
         ]),
     ];
@@ -405,9 +432,15 @@ fn render_destructive_confirm(frame: &mut Frame, area: Rect, sql: &str, reason: 
         )),
         Line::from(""),
         Line::from(vec![
-            Span::styled("  y", Style::default().fg(ERROR).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "  y",
+                Style::default().fg(ERROR).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(" run anyway    ", Style::default().fg(MUTED)),
-            Span::styled("n / Esc", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "n / Esc",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(" cancel (safe)", Style::default().fg(MUTED)),
         ]),
     ];
@@ -507,7 +540,12 @@ fn render_filter_prompt(frame: &mut Frame, area: Rect, value: &str) {
         )),
         Line::from(""),
         Line::from(vec![
-            Span::styled("  WHERE ", Style::default().fg(SQL_KEYWORD).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "  WHERE ",
+                Style::default()
+                    .fg(SQL_KEYWORD)
+                    .add_modifier(Modifier::BOLD),
+            ),
             Span::styled(format!("{value}█ "), Style::default().fg(ACCENT)),
         ]),
         Line::from(""),
@@ -538,7 +576,10 @@ fn render_help(frame: &mut Frame, area: Rect, state: &State) {
 
 fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>> {
     let explain_cancel = match (explain_analyze, cancel) {
-        (true, true) => kv("F7 / F6 / ^S", "EXPLAIN ANALYZE / cancel query / save snippet"),
+        (true, true) => kv(
+            "F7 / F6 / ^S",
+            "EXPLAIN ANALYZE / cancel query / save snippet",
+        ),
         (true, false) => kv("F7 / ^S", "EXPLAIN ANALYZE / save snippet"),
         (false, true) => kv("F6 / ^S", "cancel query / save snippet"),
         (false, false) => kv("^S", "save snippet"),
@@ -546,23 +587,41 @@ fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>> {
 
     let mut sections = vec![
         section("GLOBAL / LAYOUT"),
-        kv("Ctrl+K / :", "Command Palette (tables, tabs, saved SQL, history)"),
+        kv(
+            "Ctrl+K / :",
+            "Command Palette (tables, tabs, saved SQL, history)",
+        ),
         kv("1/2/3  Tab/S-Tab", "Focus Explorer / Editor / Results"),
         kv("t / Ctrl+T / ^W", "New query tab / close active tab"),
-        kv("[ / ]  Ctrl+Tab", "Previous / next tab (multi-connection aware)"),
+        kv(
+            "[ / ]  Ctrl+Tab",
+            "Previous / next tab (multi-connection aware)",
+        ),
         kv("^←/^→  or drag", "Resize explorer width"),
         kv("^↑/^↓  or drag", "Resize editor / results split"),
         kv("b / z / R W", "Sidebar / zoom / RO·RW safety mode"),
-        kv("Ctrl+O", "Cycle between open connections (switch instantly)"),
+        kv(
+            "Ctrl+O",
+            "Cycle between open connections (switch instantly)",
+        ),
         kv("C / q / Ctrl+C", "Disconnect active DB / quit dbx"),
         Line::from(""),
         section("CONNECTIONS"),
-        kv("j/k  Enter  u", "Navigate / connect / import postgres:// URL"),
-        kv("a / e / d", "Add / edit / delete connection (Ctrl+L URL in form)"),
+        kv(
+            "j/k  Enter  u",
+            "Navigate / connect / import postgres:// URL",
+        ),
+        kv(
+            "a / e / d",
+            "Add / edit / delete connection (Ctrl+L URL in form)",
+        ),
         Line::from(""),
         section("EXPLORER"),
         kv("h/j/k/l  Space", "Move / collapse / expand / toggle"),
-        kv("Enter / i / s / y", "Preview / schema info / sample SQL / yank name"),
+        kv(
+            "Enter / i / s / y",
+            "Preview / schema info / sample SQL / yank name",
+        ),
         kv("/  r", "Live search / refresh node"),
         Line::from(""),
         section("QUERY EDITOR"),
@@ -570,16 +629,25 @@ fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>> {
     ];
     sections.push(explain_cancel);
     sections.extend_from_slice(&[
-        kv("Ctrl+Space / ^P/^N", "Completion popup / query history prev / next"),
+        kv(
+            "Ctrl+Space / ^P/^N",
+            "Completion popup / query history prev / next",
+        ),
         kv("Ctrl+V / Ctrl+U", "Paste register / kill line start"),
         kv("Ctrl+Z / Ctrl+Y", "Undo / redo (coalesced runs)"),
         Line::from(""),
         section("RESULTS GRID (Mouse click & scroll enabled)"),
         kv("h/j/k/l  0/$  gg/G", "Move cell / jump columns & rows"),
-        kv("gd / E / D", "Jump Foreign Key / edit cell / delete row (PK)"),
+        kv(
+            "gd / E / D",
+            "Jump Foreign Key / edit cell / delete row (PK)",
+        ),
         kv("< / > / = / F", "Shrink / widen / reset col / freeze col 1"),
         kv("o / f / / / n/p", "Sort / WHERE filter / search / DB page"),
-        kv("v / V / y / Y / x", "Inspect cell/row / yank cell/row / export CSV/JSON"),
+        kv(
+            "v / V / y / Y / x",
+            "Inspect cell/row / yank cell/row / export CSV/JSON",
+        ),
     ]);
     sections
 }
