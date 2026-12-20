@@ -1,20 +1,34 @@
 # Installation
 
-## Requirements
+## Quick install (script)
 
-- **Rust 1.85+** (the crate uses edition 2024)
-- A terminal with true-color support (ratatui + crossterm)
-- At least one data source: a running **PostgreSQL** / **MySQL** /
-  **MariaDB** / **MongoDB** / **Redis** server — or a local **SQLite**
-  file (no server needed)
+```bash
+curl -fsSL https://nekonako.github.io/dbx/install.sh | sh
+```
 
-> Binaries are not published yet — dbx is currently built from source.
-> (A GitHub Actions release workflow is planned.)
+The script detects your OS and architecture (Linux x86_64, macOS Apple
+Silicon and Intel), downloads the matching binary from the [latest GitHub
+release](https://github.com/nekonako/dbx/releases), verifies its SHA-256
+checksum and installs `dbx` into `~/.local/bin`.
+
+Useful knobs:
+
+| Env var | Purpose |
+| --- | --- |
+| `DBX_VERSION=v0.1.0` | install a specific release instead of the latest |
+| `DBX_INSTALL_DIR=/usr/local/bin` | put the binary somewhere else |
+| `DRY_RUN=1` | print the download URL without downloading |
+
+> Make sure `~/.local/bin` is on your `PATH`. Windows binaries are not
+> published yet — use WSL or build from source.
 
 ## Build from source
 
+If you prefer compiling it yourself (requires **Rust 1.85+**, the crate
+uses edition 2024):
+
 ```bash
-git clone <repo-url> dbx
+git clone https://github.com/nekonako/dbx.git
 cd dbx
 cargo build --release
 ```
@@ -25,6 +39,13 @@ The binary lands at `target/release/dbx`. Optionally install it onto your
 ```bash
 cargo install --path .
 ```
+
+## Requirements
+
+- A terminal with true-color support (ratatui + crossterm)
+- At least one data source: a running **PostgreSQL** / **MySQL** /
+  **MariaDB** / **MongoDB** / **Redis** server — or a local **SQLite**
+  file (no server needed)
 
 ## First run
 
