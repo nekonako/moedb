@@ -58,8 +58,8 @@ const items = [
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 20px 36px;
-  margin: 4px 0 32px;
-  padding-top: 28px;
+  margin: 72px 0 32px;
+  padding-top: 36px;
   border-top: 1px solid var(--vp-c-divider);
 }
 .fstrip-item {
