@@ -1,5 +1,5 @@
--- Demo data untuk adapter MySQL/MariaDB di dbx.
--- Load: docker exec -i dbx-smoke-mysql mysql -uroot -psecret < mysql_demo.sql
+-- Demo data untuk adapter MySQL/MariaDB di moedb.
+-- Load: docker exec -i moedb-smoke-mysql mysql -uroot -psecret < mysql_demo.sql
 -- Koneksi di aplikasi: host 127.0.0.1, port 3306, user root, password secret,
 -- database demodb.
 

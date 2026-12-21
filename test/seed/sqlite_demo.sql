@@ -1,7 +1,7 @@
--- Demo data untuk adapter SQLite di dbx.
+-- Demo data untuk adapter SQLite di moedb.
 -- Build ulang: rm -f demo.db && sqlite3 demo.db < sqlite_demo.sql
 -- Koneksi di aplikasi: isi nama bebas (mis. "Demo SQLite"),
--- path file = test/seed/demo.db (adapter dbx menyalakan foreign_keys=ON).
+-- path file = test/seed/demo.db (adapter moedb menyalakan foreign_keys=ON).
 
 PRAGMA foreign_keys = ON;
 

@@ -4,7 +4,7 @@ Connection form takes a single field: **`path`** — a filesystem path to
 a database file. `:memory:` is accepted for scratch work.
 
 SQLite needs no server, no network and no credentials — it is the
-zero-setup way to point dbx at a local file (`./dev.db`, a fixture from
+zero-setup way to point moedb at a local file (`./dev.db`, a fixture from
 another tool, …).
 
 ## What you get
@@ -18,7 +18,7 @@ another tool, …).
 - **Transactions** — yes: automatic `BEGIN … COMMIT` per write in
   Read-Write mode.
 - **Inline editing** — `E` / `D` / `i` with SQLite-dialect SQL shown
-  before execution. Note: writing through dbx to a database file that is
+  before execution. Note: writing through moedb to a database file that is
   open in another process follows the usual SQLite locking rules.
 
 ## Read-only behaviour

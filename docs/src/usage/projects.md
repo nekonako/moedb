@@ -39,7 +39,7 @@ fill in — handy when the connection string came from somewhere else.
 
 ## Multiple live connections
 
-dbx can hold several connections open at once:
+moedb can hold several connections open at once:
 
 - Tabs are **connection-aware** — `[` / `]` (or `Ctrl+Tab`) cycles across
   the tabs of *all* open connections, not just the active one.
@@ -52,9 +52,9 @@ dbx can hold several connections open at once:
 
 Projects and connections live in a single TOML file:
 
-- Linux: `~/.config/dbx/config.toml` (XDG config dir)
-- macOS: `~/Library/Application Support/dbx/config.toml`
-- Override the location with the `DBX_CONFIG` environment variable.
+- Linux: `~/.config/moedb/config.toml` (XDG config dir)
+- macOS: `~/Library/Application Support/moedb/config.toml`
+- Override the location with the `MOEDB_CONFIG` environment variable.
 
 Query **history** and **saved queries** are stored separately by the
 storage layer and are shared across projects.

@@ -1,6 +1,6 @@
 # Database Safety Modes
 
-Production databases are unforgiving. dbx lets you pin every connection
+Production databases are unforgiving. moedb lets you pin every connection
 to a safety mode so a slip of the finger can't corrupt data.
 
 ```text
@@ -40,7 +40,7 @@ Unlocking happens only by editing the config.
    `CALL`/`DO`, and generated SQL (inline row edits, sample queries).
    In Read-Only mode a write is blocked with a red notice naming the
    offending statement. Run-all batches are blocked entirely.
-2. **DB session guard (safety net)** — on PostgreSQL in RO mode dbx sets
+2. **DB session guard (safety net)** — on PostgreSQL in RO mode moedb sets
    `default_transaction_read_only = on` after connecting (re-applied on
    every reconnect). This catches anything the app guard misses, e.g.
    `EXPLAIN ANALYZE <write>`.
@@ -74,6 +74,6 @@ effect:
 | Automatic write tx       | yes        | yes             | yes    | no (autocommit + notice) | no (autocommit + notice) |
 | Replica detection        | yes (`pg_is_in_recovery`) | no | no | no | read-only replica flag |
 
-When a database genuinely cannot provide a feature, dbx degrades
+When a database genuinely cannot provide a feature, moedb degrades
 honestly: the mode still works at the app level, but the UI says so
 explicitly instead of pretending.

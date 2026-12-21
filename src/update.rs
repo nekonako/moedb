@@ -369,7 +369,7 @@ pub(super) fn build_palette_items(state: &State) -> Vec<PaletteItem> {
     });
     items.push(PaletteItem {
         category: "APP",
-        label: "Quit dbx".into(),
+        label: "Quit moedb".into(),
         detail: "q / Ctrl+C".into(),
         target: PaletteTarget::Quit,
     });

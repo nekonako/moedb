@@ -8,14 +8,14 @@ use ratatui::{
 
 use crate::state::connections::TreeRow;
 
-/// ANSI-shadow ASCII art of "DBX", rendered on the connections dashboard.
-const DBX_ART: [&str; 6] = [
-    "██████╗ ██████╗ ██╗  ██╗",
-    "██╔══██╗██╔══██╗╚██╗██╔╝",
-    "██║  ██║██████╔╝ ╚███╔╝ ",
-    "██║  ██║██╔══██╗ ██╔██╗ ",
-    "██████╔╝██████╔╝ ██╔╝ ██╗",
-    "╚═════╝ ╚═════╝ ╚═╝  ╚═╝",
+/// ANSI-shadow ASCII art of "MOEDB", rendered on the connections dashboard.
+const MOEDB_ART: [&str; 6] = [
+    "███╗   ███╗ ██████╗ ███████╗██████╗ ██████╗ ",
+    "████╗ ████║██╔═══██╗██╔════╝██╔══██╗██╔══██╗",
+    "██╔████╔██║██║   ██║█████╗  ██║  ██║██████╔╝",
+    "██║╚██╔╝██║██║   ██║██╔══╝  ██║  ██║██╔══██╗",
+    "██║ ╚═╝ ██║╚██████╔╝███████╗██████╔╝██████╔╝",
+    "╚═╝     ╚═╝ ╚═════╝ ╚══════╝╚═════╝ ╚═════╝ ",
 ];
 
 use crate::state::State;
@@ -39,7 +39,7 @@ pub fn render(frame: &mut Frame, state: &State) {
     } else {
         Some("? help".to_string())
     };
-    header(frame, layout[0], "DBX — CONNECTIONS", right.as_deref());
+    header(frame, layout[0], "MOEDB — CONNECTIONS", right.as_deref());
 
     let panels = Layout::default()
         .direction(Direction::Horizontal)
@@ -128,9 +128,13 @@ pub fn render(frame: &mut Frame, state: &State) {
 
     // Dashboard: ASCII art + tagline + key hints, vertically centered.
     // Connection details live in the edit dialog ('e').
-    let art_width = DBX_ART.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+    let art_width = MOEDB_ART
+        .iter()
+        .map(|l| l.chars().count())
+        .max()
+        .unwrap_or(0);
     let mut lines: Vec<Line> = vec![];
-    for art in DBX_ART {
+    for art in MOEDB_ART {
         let mut s = art.to_string();
         while s.chars().count() < art_width {
             s.push(' ');

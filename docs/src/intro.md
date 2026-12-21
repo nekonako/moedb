@@ -1,6 +1,6 @@
 # Introduction
 
-**dbx** is a terminal-based database client built in Rust. It gives you a
+**moedb** is a terminal-based database client built in Rust. It gives you a
 full workspace — connection manager, schema explorer, SQL editor, and a
 results grid — without leaving the terminal.
 

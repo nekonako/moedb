@@ -758,7 +758,7 @@ fn help_sections(explain_analyze: bool, cancel: bool) -> Vec<Line<'static>> {
             "Ctrl+O",
             "Cycle between open connections (switch instantly)",
         ),
-        kv("C / q / Ctrl+C", "Disconnect active DB / quit dbx"),
+        kv("C / q / Ctrl+C", "Disconnect active DB / quit moedb"),
         Line::from(""),
         section("PROJECTS"),
         kv(

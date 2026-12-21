@@ -1,6 +1,6 @@
 # Developer Guide
 
-This section is for people working **on** dbx itself — contributors and
+This section is for people working **on** moedb itself — contributors and
 the curious. Nothing here is needed to *use* the app; the chapters
 before this one cover everything an end user needs.
 

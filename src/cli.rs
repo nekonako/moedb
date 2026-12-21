@@ -2,13 +2,13 @@
 //! stdout. No TUI — designed for scripts, pipes and CI.
 //!
 //! ```text
-//! echo "SELECT 1" | dbx myconn          # stdin pipeline
-//! dbx myconn -c "SELECT 1" --json       # inline + machine output
-//! dbx --list                            # saved projects & connections
+//! echo "SELECT 1" | moedb myconn          # stdin pipeline
+//! moedb myconn -c "SELECT 1" --json       # inline + machine output
+//! moedb --list                            # saved projects & connections
 //! ```
 //!
 //! Conventions: **stdout carries data only** (tables/JSON/CSV), everything
-//! else (notices, errors) goes to stderr so `dbx … | jq` stays clean.
+//! else (notices, errors) goes to stderr so `moedb … | jq` stays clean.
 //! Safety mirrors the TUI: read-only connections refuse writes (per-driver
 //! classification), destructive statements need an explicit `--yes`, and
 //! writes on transaction-capable drivers run inside BEGIN…COMMIT.
@@ -53,12 +53,12 @@ pub enum Format {
 }
 
 const USAGE: &str = "\
-dbx — one-shot query mode
+moedb — one-shot query mode
 
 Usage:
-  dbx <connection>                run SQL from stdin against a connection
-  dbx -c \"SQL\" <connection>       run an inline statement
-  dbx --list                      list saved projects & connections
+  moedb <connection>                run SQL from stdin against a connection
+  moedb -c \"SQL\" <connection>       run an inline statement
+  moedb --list                      list saved projects & connections
 
 Arguments:
   <connection>            connection name, or \"project/connection\"
@@ -138,7 +138,7 @@ fn parse_args(args: &[String]) -> std::result::Result<Request, String> {
         i += 1;
     }
     if !req.list && req.target.is_empty() {
-        return Err("missing <connection> — see `dbx --list` (or `dbx -h`)".to_string());
+        return Err("missing <connection> — see `moedb --list` (or `moedb -h`)".to_string());
     }
     Ok(req)
 }
@@ -181,7 +181,7 @@ fn print_list(config: &Config) -> Result<()> {
     let out = std::io::stdout();
     let mut out = out.lock();
     if config.projects.is_empty() {
-        writeln!(out, "no projects configured — open dbx to create one")?;
+        writeln!(out, "no projects configured — open moedb to create one")?;
         return Ok(());
     }
     for p in &config.projects {
@@ -213,7 +213,8 @@ fn take_sql(command: Option<String>) -> std::result::Result<String, String> {
     }
     if std::io::stdin().is_terminal() {
         return Err(
-            "no SQL given — pass -c \"SQL\" or pipe statements on stdin (see `dbx -h`)".to_string(),
+            "no SQL given — pass -c \"SQL\" or pipe statements on stdin (see `moedb -h`)"
+                .to_string(),
         );
     }
     let mut buf = String::new();
@@ -384,7 +385,7 @@ pub async fn run(args: Vec<String>) -> Result<()> {
 
     let Some((project, conn_cfg)) = resolve_connection(&config, &req.target) else {
         return Err(Refusal(format!(
-            "connection {:?} not found — run `dbx --list` to see saved connections",
+            "connection {:?} not found — run `moedb --list` to see saved connections",
             req.target
         ))
         .into());
@@ -443,7 +444,7 @@ pub async fn run(args: Vec<String>) -> Result<()> {
             ))
             .into());
         }
-        eprintln!("[dbx] --yes given: running destructive statement ({reason})");
+        eprintln!("[moedb] --yes given: running destructive statement ({reason})");
     }
 
     let mut exec = match conn.executor() {
@@ -463,24 +464,24 @@ pub async fn run(args: Vec<String>) -> Result<()> {
         ResultView::Grid(qr) => {
             if qr.has_more {
                 eprintln!(
-                    "[dbx] more rows exist beyond the returned page — raise the limit or narrow the query"
+                    "[moedb] more rows exist beyond the returned page — raise the limit or narrow the query"
                 );
             }
             eprintln!(
-                "[dbx] {} row{} returned",
+                "[moedb] {} row{} returned",
                 qr.rows.len(),
                 if qr.rows.len() == 1 { "" } else { "s" }
             );
         }
         _ => {
             if write {
-                eprintln!("[dbx] OK");
+                eprintln!("[moedb] OK");
             }
         }
     };
 
     // Multi-statement SQL scripts run statement-by-statement so every result
-    // grid reaches stdout (`dbx mydb < queries.sql` shows all output).
+    // grid reaches stdout (`moedb mydb < queries.sql` shows all output).
     // Exception: writes on transaction-capable drivers run the whole script
     // inside one BEGIN…COMMIT (the driver splits internally) and only the
     // last grid is printed, matching the TUI's run-all semantics.
@@ -491,7 +492,7 @@ pub async fn run(args: Vec<String>) -> Result<()> {
     let multi = stmts.len() > 1;
     if write && !caps.transactions {
         eprintln!(
-            "[dbx] driver '{}' has no transaction support — running with autocommit",
+            "[moedb] driver '{}' has no transaction support — running with autocommit",
             conn_cfg.database.driver_key()
         );
     }
@@ -502,7 +503,7 @@ pub async fn run(args: Vec<String>) -> Result<()> {
         let view = res.map_err(|e| anyhow!(e))?;
         if multi {
             eprintln!(
-                "[dbx] script of {} statements run in one transaction — last grid printed",
+                "[moedb] script of {} statements run in one transaction — last grid printed",
                 stmts.len()
             );
         }
@@ -511,7 +512,7 @@ pub async fn run(args: Vec<String>) -> Result<()> {
     } else if multi {
         for (idx, st) in stmts.iter().enumerate() {
             let view = exec.query(st.text).await.map_err(|e| anyhow!(e))?;
-            eprintln!("[dbx] [{}/{}]", idx + 1, stmts.len());
+            eprintln!("[moedb] [{}/{}]", idx + 1, stmts.len());
             notice(&view);
             rendered.push(render_view(view, req.format));
         }

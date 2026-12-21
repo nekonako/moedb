@@ -1595,7 +1595,7 @@ mod smoke_tests {
         MongoParams {
             host: "localhost".into(),
             port: 27017,
-            db: "dbxsmoke".into(),
+            db: "moedbsmoke".into(),
             username: String::new(),
             password: String::new(),
             auth_db: String::new(),
@@ -1610,8 +1610,8 @@ mod smoke_tests {
         // Tree: db → collections.
         let mut browser = conn.browser().expect("browser");
         let dbs = browser.children(&[]).await.unwrap();
-        assert!(dbs.iter().any(|n| n.name.contains("dbxsmoke")));
-        let colls = browser.children(&["dbxsmoke".to_string()]).await.unwrap();
+        assert!(dbs.iter().any(|n| n.name.contains("moedbsmoke")));
+        let colls = browser.children(&["moedbsmoke".to_string()]).await.unwrap();
         assert!(colls.iter().any(|n| n.name.contains("users")));
 
         let mut exec = conn.executor().expect("executor");

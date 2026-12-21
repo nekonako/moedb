@@ -1,6 +1,6 @@
 # Results & Row Editing
 
-The results grid is not just for reading — dbx can turn any row into an
+The results grid is not just for reading — moedb can turn any row into an
 edit or delete operation without leaving the keyboard.
 
 ## Reading results

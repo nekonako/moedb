@@ -595,22 +595,22 @@ mod smoke_tests {
 
     fn params() -> MySqlParams {
         MySqlParams {
-            host: std::env::var("DBX_MYSQL_HOST").unwrap_or_else(|_| "localhost".into()),
-            port: std::env::var("DBX_MYSQL_PORT")
+            host: std::env::var("MOEDB_MYSQL_HOST").unwrap_or_else(|_| "localhost".into()),
+            port: std::env::var("MOEDB_MYSQL_PORT")
                 .ok()
                 .and_then(|p| p.parse().ok())
                 .unwrap_or(3306),
-            db: "dbxsmoke".into(),
-            username: std::env::var("DBX_MYSQL_USER").unwrap_or_else(|_| "root".into()),
-            password: std::env::var("DBX_MYSQL_PASSWORD").unwrap_or_default(),
+            db: "moedbsmoke".into(),
+            username: std::env::var("MOEDB_MYSQL_USER").unwrap_or_else(|_| "root".into()),
+            password: std::env::var("MOEDB_MYSQL_PASSWORD").unwrap_or_default(),
         }
     }
 
     #[tokio::test]
     #[ignore]
     // Needs a live MySQL/MariaDB:
-    //   docker run -p 3306:3306 -e MYSQL_ROOT_PASSWORD=secret -e MYSQL_DATABASE=dbxsmoke mysql:8
-    // then: DBX_MYSQL_PASSWORD=secret cargo test -- --ignored mysql
+    //   docker run -p 3306:3306 -e MYSQL_ROOT_PASSWORD=secret -e MYSQL_DATABASE=moedbsmoke mysql:8
+    // then: MOEDB_MYSQL_PASSWORD=secret cargo test -- --ignored mysql
     async fn create_write_read_roundtrip() {
         let conn = MySqlConnection::connect(&params()).await.expect("connect");
 
@@ -652,7 +652,7 @@ mod smoke_tests {
     #[ignore]
     // Inline-edit flow probe: browser.preview must carry the primary key so
     // `pk_conditions_for_selected_row` can build the WHERE clause.
-    // Run like: DBX_MYSQL_PASSWORD=secret cargo test -- --ignored preview_reports
+    // Run like: MOEDB_MYSQL_PASSWORD=secret cargo test -- --ignored preview_reports
     async fn preview_reports_primary_keys() {
         let conn = MySqlConnection::connect(&params()).await.expect("connect");
         let mut exec = conn.executor().expect("executor");

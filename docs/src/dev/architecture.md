@@ -1,6 +1,6 @@
 # Architecture
 
-> How dbx is wired internally. Not needed to use the app — see the
+> How moedb is wired internally. Not needed to use the app — see the
 > [User Guide](../intro.md) for that.
 
 ## The Elm / TEA loop

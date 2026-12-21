@@ -1,6 +1,6 @@
 # Adapters
 
-dbx talks to databases through small adapter traits. Each driver reports
+moedb talks to databases through small adapter traits. Each driver reports
 its own **capabilities** at connect time (cancel support, EXPLAIN
 support, transaction support, server-side read-only), and the UI adapts
 its hints and guards accordingly — a console-only driver never promises

@@ -163,7 +163,7 @@ pub fn render(frame: &mut Frame, state: &State) {
             let lines = vec![
                 Line::from(""),
                 Line::from(Span::styled(
-                    "  Welcome to dbx",
+                    "  Welcome to moedb",
                     Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
                 )),
                 Line::from(""),

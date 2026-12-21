@@ -216,7 +216,7 @@ mod smoke_tests {
     #[tokio::test]
     #[ignore] // needs no server — run with: cargo test -- --ignored sqlite
     async fn create_write_read_roundtrip() {
-        let path = std::env::temp_dir().join(format!("dbx-smoke-{}.sqlite", std::process::id()));
+        let path = std::env::temp_dir().join(format!("moedb-smoke-{}.sqlite", std::process::id()));
         let path_str = path.to_str().expect("temp path").to_string();
         let conn = SqliteConnection::connect(&SqliteParams {
             path: path_str.clone(),

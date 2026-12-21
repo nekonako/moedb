@@ -659,34 +659,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
-name = "dbx"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "bytes",
- "chrono",
- "cidr",
- "crossterm",
- "dirs",
- "futures",
- "mongodb",
- "mysql_async",
- "mysql_common",
- "ratatui",
- "redis",
- "rust_decimal",
- "serde",
- "serde_json",
- "tokio",
- "tokio-postgres",
- "tokio-rusqlite",
- "toml",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "deltae"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1742,6 +1714,34 @@ dependencies = [
  "log",
  "wasi 0.11.1+wasi-snapshot-preview1",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "moedb"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "bytes",
+ "chrono",
+ "cidr",
+ "crossterm",
+ "dirs",
+ "futures",
+ "mongodb",
+ "mysql_async",
+ "mysql_common",
+ "ratatui",
+ "redis",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-postgres",
+ "tokio-rusqlite",
+ "toml",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

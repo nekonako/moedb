@@ -51,8 +51,8 @@ const SQL = [sqlLine('SELECT id, name, email'), sqlLine('FROM customers'), sqlLi
 )
 
 const SCRIPT: Step[] = [
-  { kind: 'type', text: 'dbx', speed: 70, pause: 450 },
-  { kind: 'line', text: '  dbx v0.1.0 · workspace ready', cls: 'dim', delay: 420 },
+  { kind: 'type', text: 'moedb', speed: 70, pause: 450 },
+  { kind: 'line', text: '  moedb v0.1.0 · workspace ready', cls: 'dim', delay: 420 },
   { kind: 'blank' },
   ...projectsBox.map((text) => ({ kind: 'line', text, cls: 'box' }) as Step),
   { kind: 'pause', ms: 1400 },
@@ -72,7 +72,7 @@ const SCRIPT: Step[] = [
   {
     kind: 'type',
     pre: '$ ',
-    text: 'dbx shop/postgres -c "SELECT count(*) AS orders FROM orders" --json',
+    text: 'moedb shop/postgres -c "SELECT count(*) AS orders FROM orders" --json',
     speed: 14,
     pause: 500,
   },
@@ -83,7 +83,7 @@ const SCRIPT: Step[] = [
 
 // ---- playback engine ----
 const screen = ref<HTMLElement>()
-const lines = ref<Line[]>([{ text: '  dbx v0.1.0 · terminal database workspace', cls: 'dim' }])
+const lines = ref<Line[]>([{ text: '  moedb v0.1.0 · terminal database workspace', cls: 'dim' }])
 const typing = ref('')
 const typingPre = ref('')
 let alive = true
@@ -178,13 +178,13 @@ onBeforeUnmount(() => {
     <div
       class="term"
       role="img"
-      aria-label="Animated demo of dbx: launching the TUI, browsing projects and connections with safety modes, writing a SQL query in the editor, seeing the results grid, then running a one-shot query that prints JSON."
+      aria-label="Animated demo of moedb: launching the TUI, browsing projects and connections with safety modes, writing a SQL query in the editor, seeing the results grid, then running a one-shot query that prints JSON."
     >
       <div class="term-bar">
         <span class="term-dot" style="background: #b88991"></span>
         <span class="term-dot" style="background: #d19a80"></span>
         <span class="term-dot" style="background: #929b7c"></span>
-        <span class="term-title">dbx — zsh</span>
+        <span class="term-title">moedb — zsh</span>
       </div>
       <div ref="screen" class="term-screen">
         <div v-for="(l, i) in lines" :key="i" class="term-line" :class="l.cls">

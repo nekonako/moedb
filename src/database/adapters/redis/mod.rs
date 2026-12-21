@@ -933,19 +933,19 @@ mod tests {
     }
 
     /// End-to-end run against a live server. Defaults to redis:7 on
-    /// 127.0.0.1:6379; override with `DBX_REDIS_HOST`/`DBX_REDIS_PORT`/…
+    /// 127.0.0.1:6379; override with `MOEDB_REDIS_HOST`/`MOEDB_REDIS_PORT`/…
     /// (this dev box maps it to 6473): `cargo test e2e -- --ignored`.
     #[tokio::test]
     #[ignore = "requires a live Redis"]
     async fn e2e_browser_typed_keys() {
         let params = RedisParams {
-            host: std::env::var("DBX_REDIS_HOST").unwrap_or_else(|_| "127.0.0.1".into()),
-            port: std::env::var("DBX_REDIS_PORT")
+            host: std::env::var("MOEDB_REDIS_HOST").unwrap_or_else(|_| "127.0.0.1".into()),
+            port: std::env::var("MOEDB_REDIS_PORT")
                 .ok()
                 .and_then(|p| p.parse().ok())
                 .unwrap_or(6379),
             db: 0,
-            password: std::env::var("DBX_REDIS_PASSWORD").unwrap_or_default(),
+            password: std::env::var("MOEDB_REDIS_PASSWORD").unwrap_or_default(),
         };
         let conn = RedisConnection::connect(&params).await.expect("live Redis");
         let mut browser = conn.browser().expect("browser");

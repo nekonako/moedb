@@ -15,7 +15,7 @@
 | `Ctrl+Up` / `Ctrl+Down`   | Resize editor/results split             |
 | Mouse drag        | Drag splitter borders                               |
 | Mouse click / wheel | Select tab / explorer row / grid cell; scroll panel |
-| Shift+drag        | Native terminal text selection (copy out of dbx)    |
+| Shift+drag        | Native terminal text selection (copy out of moedb)    |
 | `Ctrl+O`          | Cycle between open connections                     |
 | `C`               | Disconnect active connection                        |
 | `F6` / `Ctrl+X`   | Cancel running query (PostgreSQL only)              |

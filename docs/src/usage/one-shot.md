@@ -4,9 +4,9 @@ Skip the TUI entirely: pipe SQL in, get results on stdout. Designed for
 scripts, CI pipelines, and quick lookups.
 
 ```bash
-echo "SELECT * FROM users LIMIT 10" | dbx myproj/myconn
-dbx myconn -c "SELECT count(*) FROM users"
-dbx --list                          # saved projects & connections
+echo "SELECT * FROM users LIMIT 10" | moedb myproj/myconn
+moedb myconn -c "SELECT count(*) FROM users"
+moedb --list                          # saved projects & connections
 ```
 
 ## How it works
@@ -16,14 +16,14 @@ stdin / -c  ->  adapter  ->  stdout
 ```
 
 - **stdout carries data only** (table, JSON, CSV or TSV). Notices, row
-  counts and errors go to **stderr**, so `dbx ... --json | jq` stays clean.
-- If `dbx` is launched with **no arguments** it runs the TUI as usual —
+  counts and errors go to **stderr**, so `moedb ... --json | jq` stays clean.
+- If `moedb` is launched with **no arguments** it runs the TUI as usual —
   one-shot mode only activates when you pass arguments.
 
 ## Selecting a connection
 
 The connection is given as `connection-name`, or `project/connection` to be
-explicit. `dbx --list` shows what is saved (name, driver, mode):
+explicit. `moedb --list` shows what is saved (name, driver, mode):
 
 ```text
 work
@@ -73,10 +73,10 @@ output into one document with `jq -s '.'`.
 
 ```bash
 # schema + data in one shot, all-or-nothing
-dbx mydb < schema.sql
+moedb mydb < schema.sql
 
 # two reports in one pipe — both grids on stdout
-echo "SELECT 1; SELECT 2;" | dbx mydb --table
+echo "SELECT 1; SELECT 2;" | moedb mydb --table
 ```
 
 ## Exit codes
@@ -91,16 +91,16 @@ echo "SELECT 1; SELECT 2;" | dbx mydb --table
 
 ```bash
 # CI sanity check: fail the job if the query errors
-dbx deploy/prod -c "SELECT 1" --json > /dev/null
+moedb deploy/prod -c "SELECT 1" --json > /dev/null
 
 # Pipe a file of statements
-dbx < schema.sql myproj/local
+moedb < schema.sql myproj/local
 
 # CSV export for a spreadsheet
-dbx sandbox/local -c "SELECT * FROM users" --csv > users.csv
+moedb sandbox/local -c "SELECT * FROM users" --csv > users.csv
 
 # Machine-readable feed
-echo "SELECT id, email FROM users WHERE vip" | dbx work/prod-pg --json | jq -r '.[].email'
+echo "SELECT id, email FROM users WHERE vip" | moedb work/prod-pg --json | jq -r '.[].email'
 ```
 
 :::tip

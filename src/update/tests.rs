@@ -11,9 +11,9 @@ use crate::state::{Dialog, InsertField, NoticeKind, Screen};
 fn test_state() -> State {
     State::new(
         &Config::default(),
-        PathBuf::from("/tmp/dbx-test.toml"),
-        PathBuf::from("/tmp/dbx-hist.toml"),
-        PathBuf::from("/tmp/dbx-saved.toml"),
+        PathBuf::from("/tmp/moedb-test.toml"),
+        PathBuf::from("/tmp/moedb-hist.toml"),
+        PathBuf::from("/tmp/moedb-saved.toml"),
         vec![],
         vec![],
     )
@@ -599,7 +599,7 @@ fn connect_index_on_open_connection_switches_without_network() {
             database: DatabaseConfig::Postgres(PgParams {
                 host: "localhost".into(),
                 port: 5432,
-                db_name: "dbx".into(),
+                db_name: "moedb".into(),
                 username: "neko".into(),
                 password: String::new(),
             }),
@@ -1140,7 +1140,7 @@ fn tree_toggle_collapses_and_hides_connections() {
         database: DatabaseConfig::Postgres(PgParams {
             host: "localhost".into(),
             port: 5432,
-            db_name: "dbx".into(),
+            db_name: "moedb".into(),
             username: "neko".into(),
             password: String::new(),
         }),
@@ -1223,7 +1223,7 @@ fn save_round_trip_keeps_projects_and_drops_legacy() {
             }),
         }],
     });
-    let dir = std::env::temp_dir().join(format!("dbx-cfg-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("moedb-cfg-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("config.toml");
     crate::config::save(&cfg, &path).unwrap();

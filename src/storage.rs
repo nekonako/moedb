@@ -25,13 +25,13 @@ pub struct SavedQueriesFile {
 }
 
 pub fn data_dir() -> PathBuf {
-    if let Ok(p) = std::env::var("DBX_DATA_DIR") {
+    if let Ok(p) = std::env::var("MOEDB_DATA_DIR") {
         return PathBuf::from(p);
     }
     dirs::data_local_dir()
         .or_else(dirs::config_dir)
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("dbx")
+        .join("moedb")
 }
 
 pub fn history_path() -> PathBuf {

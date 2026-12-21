@@ -1,7 +1,7 @@
 # MySQL / MariaDB
 
 Connection form fields: `host`, `port`, `db`, `username`, `password`.
-Works against MySQL 8 and MariaDB 10/11 (both are covered by dbx's smoke
+Works against MySQL 8 and MariaDB 10/11 (both are covered by moedb's smoke
 tests).
 
 ## What you get
@@ -22,6 +22,6 @@ tests).
 
 Read-only enforcement is **application-level**: every execution path is
 classified before it runs (fail-closed — anything suspicious counts as a
-write). MySQL has no server-side session guard in dbx, so the `[RO]`
+write). MySQL has no server-side session guard in moedb, so the `[RO]`
 badge shows the `⚠` marker that server-side enforcement is unavailable —
 the UI is explicit instead of pretending.

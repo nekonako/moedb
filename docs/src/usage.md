@@ -1,6 +1,6 @@
 # Usage
 
-dbx has two screens:
+moedb has two screens:
 
 1. **Connections** — the start screen, organised as **projects**: each
    project holds its own saved connections. Create/rename/delete projects

@@ -35,15 +35,15 @@ jobs:
         shell: bash
         run: |
           mkdir dist
-          cp target/release/dbx dist/
-          tar czf "dbx-nightly-${{ matrix.target }}.tar.gz" -C dist dbx
-          (cd . && sha256sum "dbx-nightly-${{ matrix.target }}.tar.gz" > "dbx-nightly-${{ matrix.target }}.tar.gz.sha256")
+          cp target/release/moedb dist/
+          tar czf "moedb-nightly-${{ matrix.target }}.tar.gz" -C dist moedb
+          (cd . && sha256sum "moedb-nightly-${{ matrix.target }}.tar.gz" > "moedb-nightly-${{ matrix.target }}.tar.gz.sha256")
 
       - name: Upload artifact
         uses: actions/upload-artifact@v5
         with:
-          name: dbx-nightly-${{ matrix.target }}
+          name: moedb-nightly-${{ matrix.target }}
           path: |
-            dbx-nightly-*.tar.gz
-            dbx-nightly-*.tar.gz.sha256
+            moedb-nightly-*.tar.gz
+            moedb-nightly-*.tar.gz.sha256
           retention-days: 30

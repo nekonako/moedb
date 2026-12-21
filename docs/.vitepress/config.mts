@@ -1,11 +1,11 @@
 import { defineConfig } from 'vitepress'
 
 // GitHub Pages project site: keep both in sync.
-const BASE = '/dbx/'
+const BASE = '/moedb/'
 
 export default defineConfig({
   lang: 'en-US',
-  title: 'dbx',
+  title: 'moedb',
   description: 'A terminal-based database client built in Rust',
   base: BASE,
   srcDir: 'src',
@@ -14,7 +14,7 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/svg+xml', href: BASE + 'favicon.svg' }],
   ],
   themeConfig: {
-    siteTitle: 'dbx',
+    siteTitle: 'moedb',
     logo: '/favicon.svg',
     nav: [
       { text: 'User Guide', link: '/intro' },
@@ -55,18 +55,18 @@ export default defineConfig({
         ],
       },
     ],
-    socialLinks: [{ icon: 'github', link: 'https://github.com/nekonako/dbx' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/nekonako/moedb' }],
     search: { provider: 'local' },
     editLinks: true,
     editLinkText: 'Edit this page on GitHub',
-    docsRepo: 'nekonako/dbx',
+    docsRepo: 'nekonako/moedb',
     docsBranch: 'main',
     docsDir: 'docs/src',
     outline: { level: [2, 3], label: 'On this page' },
     docFooter: { prev: 'Previous', next: 'Next' },
     footer: {
       message: 'MIT licensed',
-      copyright: 'Copyright \u00a9 dbx contributors',
+      copyright: 'Copyright \u00a9 moedb contributors',
     },
   },
 })

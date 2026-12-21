@@ -233,7 +233,7 @@ impl ConnectionFormState {
             FormDriver::Sqlite => {
                 // No host/port; the Database field is the file path.
                 if self.fields[3].is_empty() {
-                    self.fields[3] = "dbx.db".into();
+                    self.fields[3] = "moedb.db".into();
                 }
             }
         }

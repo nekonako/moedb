@@ -1,6 +1,6 @@
 # Contributing
 
-> Practical notes for working on the dbx codebase and this docs site.
+> Practical notes for working on the moedb codebase and this docs site.
 
 ## Source layout
 
@@ -53,7 +53,7 @@ Preview while writing with:
 
 ```sh
 cd docs && npm install   # first time only
-npm run dev             # hot reload at http://localhost:5173/dbx/
+npm run dev             # hot reload at http://localhost:5173/moedb/
 ```
 
 We don't ship a pre-commit hook — every developer wires theirs up

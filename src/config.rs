@@ -372,12 +372,12 @@ fn percent_decode(input: &str) -> Result<String, String> {
 }
 
 pub fn default_path() -> PathBuf {
-    if let Ok(p) = std::env::var("DBX_CONFIG") {
+    if let Ok(p) = std::env::var("MOEDB_CONFIG") {
         return PathBuf::from(p);
     }
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("dbx")
+        .join("moedb")
         .join("config.toml")
 }
 

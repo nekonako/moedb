@@ -21,7 +21,7 @@ honestly where Redis lacks features.
 
 ## Honest limitations
 
-dbx reports Redis capabilities at connect time, so the UI never
+moedb reports Redis capabilities at connect time, so the UI never
 promises what the driver cannot do:
 
 - **No cancellation** — `F6` is not offered for Redis connections.

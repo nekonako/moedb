@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 
-const CMD = 'curl -fsSL https://nekonako.github.io/dbx/install.sh | sh'
+const CMD = 'curl -fsSL https://nekonako.github.io/moedb/install.sh | sh'
 const copied = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -30,7 +30,7 @@ onBeforeUnmount(() => clearTimeout(timer))
   <div class="install">
     <code class="install-cmd">
       <span class="install-dollar" aria-hidden="true">$</span>
-      <span class="install-text">curl -fsSL https://nekonako.github.io/dbx/install.sh | sh</span>
+      <span class="install-text">curl -fsSL https://nekonako.github.io/moedb/install.sh | sh</span>
     </code>
     <button class="install-copy" type="button" @click="copy">
       <span v-if="!copied">copy</span>

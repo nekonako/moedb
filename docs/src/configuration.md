@@ -4,11 +4,11 @@
 
 | Platform      | Path                                  |
 |---------------|---------------------------------------|
-| Linux         | `~/.config/dbx/config.toml`           |
-| macOS         | `~/Library/Application Support/dbx/config.toml` |
-| Windows       | `%APPDATA%\dbx\config.toml`          |
+| Linux         | `~/.config/moedb/config.toml`           |
+| macOS         | `~/Library/Application Support/moedb/config.toml` |
+| Windows       | `%APPDATA%\moedb\config.toml`          |
 
-Set the `DBX_CONFIG` environment variable to use a different path.
+Set the `MOEDB_CONFIG` environment variable to use a different path.
 Config is written atomically (temp file + rename), so a crash never
 corrupts it.
 
@@ -79,5 +79,5 @@ Driver parameters:
 ## Passwords
 
 Credentials are stored in plain text in the config file — keep the file
-out of version control (dbx writes it to your user config directory,
+out of version control (moedb writes it to your user config directory,
 never into the repo).
