@@ -76,6 +76,15 @@ Driver parameters:
 - **mongo** — `host`, `port`, `db`, `username`, `password`, `auth_db`
 - **redis** — `host`, `port`, `db`, `password`
 
+## TLS and `sslmode`
+
+moedb currently connects **without TLS**. Connection URLs imported
+through the form (`Ctrl+O` or pasting into the name field) may carry a
+`?sslmode=…` query parameter (as `psql` snippets often do); moedb
+accepts it for compatibility but the requested mode is ignored. When the
+value is anything other than `disable`, a note appears in the status bar
+when the connection is saved.
+
 ## Passwords
 
 Credentials are stored in plain text in the config file — keep the file

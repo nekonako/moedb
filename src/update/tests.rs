@@ -280,6 +280,55 @@ fn connection_form_validates_and_saves() {
     assert!(matches!(effects.first(), Some(Effect::SaveConfig { .. })));
 }
 
+#[test]
+fn url_import_with_sslmode_folds_tls_caveat_into_save_message() {
+    let mut state = test_state();
+    state.connections.projects.push(crate::config::Project {
+        name: "Default".into(),
+        connections: vec![],
+    });
+    state.connections.open_project_at(0);
+    update(&mut state, Action::OpenUrlImport);
+    for ch in "postgresql://db.internal/app?sslmode=require".chars() {
+        update(&mut state, Action::UrlImportChar(ch));
+    }
+    update(&mut state, Action::UrlImportSubmit);
+    // URL import prefills the name, so one submit saves right away.
+    let effects = update(&mut state, Action::FormSubmit);
+    assert!(state.dialog.is_none());
+    match effects.first() {
+        Some(Effect::SaveConfig { message, .. }) => {
+            assert!(
+                message.contains("sslmode 'require' ignored"),
+                "got: {message}"
+            );
+        }
+        _ => panic!("expected SaveConfig effect"),
+    }
+}
+
+#[test]
+fn sslmode_disable_pastes_without_tls_caveat() {
+    let mut state = test_state();
+    state.connections.projects.push(crate::config::Project {
+        name: "Default".into(),
+        connections: vec![],
+    });
+    state.connections.open_project_at(0);
+    update(&mut state, Action::OpenUrlImport);
+    for ch in "postgresql://db.internal/app?sslmode=disable".chars() {
+        update(&mut state, Action::UrlImportChar(ch));
+    }
+    update(&mut state, Action::UrlImportSubmit);
+    let effects = update(&mut state, Action::FormSubmit);
+    match effects.first() {
+        Some(Effect::SaveConfig { message, .. }) => {
+            assert!(!message.contains("sslmode"), "got: {message}");
+        }
+        _ => panic!("expected SaveConfig effect"),
+    }
+}
+
 // ── SQL autocomplete integration ───────────────────────────────────
 
 fn editor_state() -> State {

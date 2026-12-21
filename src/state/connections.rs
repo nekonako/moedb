@@ -54,6 +54,9 @@ pub struct ConnectionFormState {
     pub fields: [String; 6],
     pub active_field: usize,
     pub error: Option<String>,
+    /// Set when a pasted/imported URL carried a `sslmode` parameter; surfaced
+    /// on submit because moedb connects without TLS regardless of the mode.
+    pub sslmode_note: Option<String>,
 }
 
 impl ConnectionFormState {
@@ -71,6 +74,7 @@ impl ConnectionFormState {
             ],
             active_field: 0,
             error: None,
+            sslmode_note: None,
         }
     }
 
@@ -125,6 +129,7 @@ impl ConnectionFormState {
             fields: [cfg.name.clone(), host, port, db_name, username, password],
             active_field: 0,
             error: None,
+            sslmode_note: None,
         }
     }
 
@@ -140,6 +145,9 @@ impl ConnectionFormState {
                 self.fields[3] = p.db_name;
                 self.fields[4] = p.username;
                 self.fields[5] = p.password;
+                // sslmode=disable is a no-op anyway; other values deserve a warning.
+                self.sslmode_note =
+                    crate::config::url_sslmode(url).filter(|m| !m.eq_ignore_ascii_case("disable"));
             }
             FormDriver::Mongo => {
                 let m = parse_mongo_url(url)?;

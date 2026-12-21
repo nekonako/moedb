@@ -5,7 +5,7 @@
 
 _Generated: 2026-12-21_
 
-_Stats: 71 modules · 921 items · 173/921 (18%) documented · 1448 dependencies_
+_Stats: 71 modules · 925 items · 174/925 (18%) documented · 1454 dependencies_
 
 ## `crate::action`
 
@@ -195,17 +195,19 @@ _Stats: 71 modules · 921 items · 173/921 (18%) documented · 1448 dependencies
 - **[f]** `pub fn parse_mongo_url(raw: &str) -> Result<MongoParams, String>` — _Parse a MongoDB URI (`mongodb://` or `mongodb+srv://`) into params._ `(L188-L247)`
   - deps: `MongoParams`→`config`
 - **[f]** `fn decode_percent(input: &str) -> String` _(undocumented)_ `(L249-L265)`
-- **[f]** `pub fn parse_postgres_url(raw: &str) -> Result<PgParams, String>` — _Parse a PostgreSQL URI (`postgres://` or `postgresql://`) into `PgParams`._ `(L267-L349)`
+- **[f]** `pub fn url_sslmode(raw: &str) -> Option<String>` — _Extract the `sslmode` query parameter from a database URL. Tolerant on_ `(L267-L281)`
+- **[f]** `pub fn parse_postgres_url(raw: &str) -> Result<PgParams, String>` — _Parse a PostgreSQL URI (`postgres://` or `postgresql://`) into `PgParams`._ `(L283-L366)`
   - deps: `PgParams`→`config`
-- **[f]** `fn percent_decode(input: &str) -> Result<String, String>` _(undocumented)_ `(L351-L372)`
-- **[f]** `pub fn default_path() -> PathBuf` _(undocumented)_ `(L374-L382)`
-- **[f]** `pub fn load(path: &Path) -> Result<Config>` _(undocumented)_ `(L384-L394)`
+- **[f]** `fn percent_decode(input: &str) -> Result<String, String>` _(undocumented)_ `(L368-L389)`
+- **[f]** `pub fn default_path() -> PathBuf` _(undocumented)_ `(L391-L399)`
+- **[f]** `pub fn load(path: &Path) -> Result<Config>` _(undocumented)_ `(L401-L411)`
   - deps: `Config`→`config`
-- **[f]** `pub fn save(config: &Config, path: &Path) -> Result<()>` _(undocumented)_ `(L396-L404)`
+- **[f]** `pub fn save(config: &Config, path: &Path) -> Result<()>` _(undocumented)_ `(L413-L421)`
   - deps: `Config`→`config`
-- **[#]** `mod tests` _(undocumented)_ `(L407-L430)`
-- **[f]** `fn parses_postgres_url_with_encoding_and_ignores_query_params()` _(undocumented)_ `(L411-L421)`
-- **[f]** `fn parses_minimal_url_with_defaults_and_ipv6()` _(undocumented)_ `(L424-L429)`
+- **[#]** `mod tests` _(undocumented)_ `(L424-L464)`
+- **[f]** `fn parses_postgres_url_with_encoding_and_ignores_query_params()` _(undocumented)_ `(L428-L438)`
+- **[f]** `fn parses_minimal_url_with_defaults_and_ipv6()` _(undocumented)_ `(L441-L446)`
+- **[f]** `fn url_sslmode_extracts_the_query_parameter()` _(undocumented)_ `(L449-L463)`
 
 ## `crate::database`
 
@@ -611,50 +613,50 @@ _Stats: 71 modules · 921 items · 173/921 (18%) documented · 1448 dependencies
 - **`impl FormDriver`** `(L19-L48)`
 - **[f]** `pub fn name(self) -> &'static str` _(undocumented)_ `(L20-L28)`
 - **[f]** `pub fn cycle(self, delta: isize) -> Self` — _Cycles through the drivers, wrapping around._ `(L30-L47)`
-- **[S]** `pub struct ConnectionFormState` _(undocumented)_ `(L51-L57)`
+- **[S]** `pub struct ConnectionFormState` _(undocumented)_ `(L51-L60)`
   - deps: `FormDriver`→`state::connections`
-- **`impl ConnectionFormState`** `(L59-L376)`
-- **[f]** `pub fn new_postgres() -> Self` _(undocumented)_ `(L60-L75)`
+- **`impl ConnectionFormState`** `(L62-L384)`
+- **[f]** `pub fn new_postgres() -> Self` _(undocumented)_ `(L63-L79)`
   - deps: `FormDriver`→`state::connections`
-- **[f]** `pub fn edit(index: usize, cfg: &ConnectionConfig) -> Self` — _Prefill the form from a stored connection (any driver). TODO(driver-form):_ `(L77-L129)`
+- **[f]** `pub fn edit(index: usize, cfg: &ConnectionConfig) -> Self` — _Prefill the form from a stored connection (any driver). TODO(driver-form):_ `(L81-L134)`
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `FormDriver`→`state::connections`
-- **[f]** `pub fn apply_url(&mut self, url: &str) -> Result<(), String>` _(undocumented)_ `(L131-L190)`
+- **[f]** `pub fn apply_url(&mut self, url: &str) -> Result<(), String>` _(undocumented)_ `(L136-L198)`
   - deps: `FormDriver`→`state::connections`
-- **[f]** `pub fn move_field(&mut self, delta: isize)` _(undocumented)_ `(L192-L197)`
-- **[f]** `pub fn cycle_driver(&mut self, delta: isize)` — _Switches the driver and adjusts defaults that don't carry over:_ `(L199-L241)`
+- **[f]** `pub fn move_field(&mut self, delta: isize)` _(undocumented)_ `(L200-L205)`
+- **[f]** `pub fn cycle_driver(&mut self, delta: isize)` — _Switches the driver and adjusts defaults that don't carry over:_ `(L207-L249)`
   - deps: `FormDriver`→`state::connections`
-- **[f]** `pub fn insert_char(&mut self, ch: char)` _(undocumented)_ `(L243-L249)`
-- **[f]** `pub fn backspace(&mut self)` _(undocumented)_ `(L251-L257)`
-- **[f]** `pub fn clear_field(&mut self)` _(undocumented)_ `(L259-L265)`
-- **[f]** `pub fn build(&self) -> Result<ConnectionConfig, String>` _(undocumented)_ `(L267-L375)`
+- **[f]** `pub fn insert_char(&mut self, ch: char)` _(undocumented)_ `(L251-L257)`
+- **[f]** `pub fn backspace(&mut self)` _(undocumented)_ `(L259-L265)`
+- **[f]** `pub fn clear_field(&mut self)` _(undocumented)_ `(L267-L273)`
+- **[f]** `pub fn build(&self) -> Result<ConnectionConfig, String>` _(undocumented)_ `(L275-L383)`
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `SqliteParams`→`config` · `RedisParams`→`config` · `MongoParams`→`config` · `MySqlParams`→`config` · `FormDriver`→`state::connections` · `PgParams`→`config`
-- **[E]** `pub enum TreeRow` — _One visible row of the project tree._ `(L378-L385)`
+- **[E]** `pub enum TreeRow` — _One visible row of the project tree._ `(L386-L393)`
   - deps: `Project`→`config`
-- **[S]** `pub struct ConnectionsState` _(undocumented)_ `(L387-L402)`
+- **[S]** `pub struct ConnectionsState` _(undocumented)_ `(L395-L410)`
   - deps: `ConnectionConfig`→`config` · `Connections`→`effect` · `Project`→`config`
-- **`impl ConnectionsState`** `(L404-L569)`
-- **[f]** `pub fn new(config: &Config) -> Self` _(undocumented)_ `(L405-L417)`
+- **`impl ConnectionsState`** `(L412-L577)`
+- **[f]** `pub fn new(config: &Config) -> Self` _(undocumented)_ `(L413-L425)`
   - deps: `Config`→`config`
-- **[f]** `pub fn visible_rows(&self) -> Vec<TreeRow>` — _The flat list of rows currently visible in the tree._ `(L419-L434)`
+- **[f]** `pub fn visible_rows(&self) -> Vec<TreeRow>` — _The flat list of rows currently visible in the tree._ `(L427-L442)`
   - deps: `Project`→`config` · `TreeRow`→`state::connections`
-- **[f]** `pub fn selected_row(&self) -> Option<TreeRow>` _(undocumented)_ `(L436-L438)`
+- **[f]** `pub fn selected_row(&self) -> Option<TreeRow>` _(undocumented)_ `(L444-L446)`
   - deps: `TreeRow`→`state::connections`
-- **[f]** `pub fn row_of(&self, project: usize, conn: usize) -> Option<usize>` — _Row index of the connection at (`project`, `conn`), if visible._ `(L440-L445)`
+- **[f]** `pub fn row_of(&self, project: usize, conn: usize) -> Option<usize>` — _Row index of the connection at (`project`, `conn`), if visible._ `(L448-L453)`
   - deps: `TreeRow`→`state::connections`
-- **[f]** `pub fn move_selection(&mut self, delta: isize)` — _Move the tree cursor (clamped, no wrap) and re-sync the target project._ `(L447-L456)`
-- **[f]** `pub fn jump_top(&mut self)` _(undocumented)_ `(L458-L461)`
-- **[f]** `pub fn jump_bottom(&mut self)` _(undocumented)_ `(L463-L469)`
-- **[f]** `pub fn toggle_selected(&mut self)` — _Toggle the fold state of the selected project — or of the project a_ `(L471-L483)`
+- **[f]** `pub fn move_selection(&mut self, delta: isize)` — _Move the tree cursor (clamped, no wrap) and re-sync the target project._ `(L455-L464)`
+- **[f]** `pub fn jump_top(&mut self)` _(undocumented)_ `(L466-L469)`
+- **[f]** `pub fn jump_bottom(&mut self)` _(undocumented)_ `(L471-L477)`
+- **[f]** `pub fn toggle_selected(&mut self)` — _Toggle the fold state of the selected project — or of the project a_ `(L479-L491)`
   - deps: `Project`→`config` · `TreeRow`→`state::connections`
-- **[f]** `pub fn open_project_at(&mut self, index: usize)` — _Select project `index` (expand + cursor + sync). Convenience for tests_ `(L485-L500)`
+- **[f]** `pub fn open_project_at(&mut self, index: usize)` — _Select project `index` (expand + cursor + sync). Convenience for tests_ `(L493-L508)`
   - deps: `Project`→`config` · `TreeRow`→`state::connections`
-- **[f]** `pub fn sync_target(&mut self)` — _Re-derive `open_project` / `items` / `selected` from the tree cursor._ `(L502-L521)`
+- **[f]** `pub fn sync_target(&mut self)` — _Re-derive `open_project` / `items` / `selected` from the tree cursor._ `(L510-L529)`
   - deps: `Project`→`config` · `TreeRow`→`state::connections`
-- **[f]** `pub fn clamp_tree(&mut self)` — _After `projects` changes (CRUD, config reload): fix `expanded`'s_ `(L523-L534)`
-- **[f]** `pub fn move_to_connection(&mut self, name: &str) -> bool` — _Move the tree cursor to the named connection's row, expanding its_ `(L536-L552)`
-- **[f]** `pub fn find_config(&self, name: &str) -> Option<&ConnectionConfig>` — _Find a saved connection by name across all projects (e.g. for_ `(L554-L561)`
+- **[f]** `pub fn clamp_tree(&mut self)` — _After `projects` changes (CRUD, config reload): fix `expanded`'s_ `(L531-L542)`
+- **[f]** `pub fn move_to_connection(&mut self, name: &str) -> bool` — _Move the tree cursor to the named connection's row, expanding its_ `(L544-L560)`
+- **[f]** `pub fn find_config(&self, name: &str) -> Option<&ConnectionConfig>` — _Find a saved connection by name across all projects (e.g. for_ `(L562-L569)`
   - deps: `ConnectionConfig`→`config`
-- **[f]** `pub fn to_config(&self) -> Config` _(undocumented)_ `(L563-L568)`
+- **[f]** `pub fn to_config(&self) -> Config` _(undocumented)_ `(L571-L576)`
   - deps: `Config`→`config`
 
 ## `crate::state::data_viewer`
@@ -965,7 +967,7 @@ _Stats: 71 modules · 921 items · 173/921 (18%) documented · 1448 dependencies
   - deps: `Effect`→`effect` · `DbMode`→`mode` · `State`→`state`
 - **[f]** `fn mode_notice(target: crate::mode::DbMode) -> &'static str` — _Short status notice for the newly selected mode._ `(L91-L97)`
   - deps: `DbMode`→`mode`
-- **[f]** `pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>>` _(undocumented)_ `(L106-L636)`
+- **[f]** `pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>>` _(undocumented)_ `(L106-L643)`
   - deps: `ConnectionFormState`→`state::connections` · `WorkspaceState`→`state::workspace` · `Connections`→`effect` · `NoticeKind`→`state` · `LoadState`→`state::explorer` · `Project`→`config` · `TreeRow`→`state::connections` · `Action`→`action` · `Config`→`config` · `Effect`→`effect` +5
 
 ## `crate::update::editor`
@@ -1035,83 +1037,87 @@ _Stats: 71 modules · 921 items · 173/921 (18%) documented · 1448 dependencies
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `QueryResult`→`database::value` · `Action`→`action` · `Effect`→`effect` · `Column`→`database::value` · `Value`→`database::value` · `Node`→`database::node`
 - **[f]** `fn connection_form_validates_and_saves()` _(undocumented)_ `(L260-L281)`
   - deps: `Project`→`config` · `Action`→`action` · `Effect`→`effect` · `Dialog`→`state`
-- **[f]** `fn editor_state() -> State` _(undocumented)_ `(L285-L297)`
+- **[f]** `fn url_import_with_sslmode_folds_tls_caveat_into_save_message()` _(undocumented)_ `(L284-L308)`
+  - deps: `Project`→`config` · `Action`→`action` · `Effect`→`effect`
+- **[f]** `fn sslmode_disable_pastes_without_tls_caveat()` _(undocumented)_ `(L311-L330)`
+  - deps: `Project`→`config` · `Action`→`action` · `Effect`→`effect`
+- **[f]** `fn editor_state() -> State` _(undocumented)_ `(L334-L346)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `Action`→`action` · `State`→`state`
-- **[f]** `fn type_text(state: &mut State, text: &str) -> Vec<Effect>` _(undocumented)_ `(L299-L305)`
+- **[f]** `fn type_text(state: &mut State, text: &str) -> Vec<Effect>` _(undocumented)_ `(L348-L354)`
   - deps: `Action`→`action` · `Effect`→`effect` · `State`→`state`
-- **[f]** `fn seed_cache(state: &mut State)` _(undocumented)_ `(L307-L313)`
+- **[f]** `fn seed_cache(state: &mut State)` _(undocumented)_ `(L356-L362)`
   - deps: `State`→`state`
-- **[f]** `fn toggle_completion_opens_and_closes_popup()` _(undocumented)_ `(L316-L331)`
+- **[f]** `fn toggle_completion_opens_and_closes_popup()` _(undocumented)_ `(L365-L380)`
   - deps: `Action`→`action`
-- **[f]** `fn typing_from_completes_cached_tables()` _(undocumented)_ `(L334-L346)`
+- **[f]** `fn typing_from_completes_cached_tables()` _(undocumented)_ `(L383-L395)`
   - deps: `CompletionKind`→`completion`
-- **[f]** `fn dot_qualifier_fetches_columns_and_completes_them()` _(undocumented)_ `(L349-L377)`
+- **[f]** `fn dot_qualifier_fetches_columns_and_completes_them()` _(undocumented)_ `(L398-L426)`
   - deps: `CompletionKind`→`completion` · `Action`→`action` · `Effect`→`effect` · `Column`→`database::value` · `Node`→`database::node`
-- **[f]** `fn accept_inserts_selected_item()` _(undocumented)_ `(L380-L388)`
+- **[f]** `fn accept_inserts_selected_item()` _(undocumented)_ `(L429-L437)`
   - deps: `Action`→`action`
-- **[f]** `fn esc_closes_popup_and_extensions_stay_dismissed()` _(undocumented)_ `(L391-L408)`
+- **[f]** `fn esc_closes_popup_and_extensions_stay_dismissed()` _(undocumented)_ `(L440-L457)`
   - deps: `Action`→`action`
-- **[f]** `fn editor_undo_redo_roundtrip()` _(undocumented)_ `(L411-L452)`
+- **[f]** `fn editor_undo_redo_roundtrip()` _(undocumented)_ `(L460-L501)`
   - deps: `Action`→`action`
-- **[f]** `fn editor_undo_redo_follows_keymap()` _(undocumented)_ `(L455-L465)`
+- **[f]** `fn editor_undo_redo_follows_keymap()` _(undocumented)_ `(L504-L514)`
   - deps: `Action`→`action` · `Focus`→`state`
-- **[f]** `fn children_loaded_populates_schema_cache()` _(undocumented)_ `(L468-L491)`
+- **[f]** `fn children_loaded_populates_schema_cache()` _(undocumented)_ `(L517-L540)`
   - deps: `Action`→`action` · `Node`→`database::node`
-- **[f]** `fn switching_connection_preserves_explorer_tree_and_schema_cache()` _(undocumented)_ `(L496-L558)`
+- **[f]** `fn switching_connection_preserves_explorer_tree_and_schema_cache()` _(undocumented)_ `(L545-L607)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `LoadState`→`state::explorer` · `Action`→`action` · `Effect`→`effect` · `Node`→`database::node`
-- **[f]** `fn cycle_connection_wraps_between_open_connections()` _(undocumented)_ `(L561-L580)`
+- **[f]** `fn cycle_connection_wraps_between_open_connections()` _(undocumented)_ `(L610-L629)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `Action`→`action`
-- **[f]** `fn connect_index_on_open_connection_switches_without_network()` _(undocumented)_ `(L583-L623)`
+- **[f]** `fn connect_index_on_open_connection_switches_without_network()` _(undocumented)_ `(L632-L672)`
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `Connections`→`effect` · `PgParams`→`config` · `Project`→`config` · `Action`→`action` · `Effect`→`effect` · `Screen`→`state`
-- **[f]** `fn disconnect_clears_connection_cache()` _(undocumented)_ `(L626-L657)`
+- **[f]** `fn disconnect_clears_connection_cache()` _(undocumented)_ `(L675-L706)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `Action`→`action`
-- **[f]** `fn connect_with_caps(state: &mut State, caps: DbCapabilities)` _(undocumented)_ `(L659-L668)`
+- **[f]** `fn connect_with_caps(state: &mut State, caps: DbCapabilities)` _(undocumented)_ `(L708-L717)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `Action`→`action` · `State`→`state`
-- **[f]** `fn cancel_capability_is_opt_in()` _(undocumented)_ `(L671-L681)`
+- **[f]** `fn cancel_capability_is_opt_in()` _(undocumented)_ `(L720-L730)`
   - deps: `DbCapabilities`→`database::connection`
-- **[f]** `fn notice_contains(state: &State, needle: &str) -> bool` _(undocumented)_ `(L683-L688)`
+- **[f]** `fn notice_contains(state: &State, needle: &str) -> bool` _(undocumented)_ `(L732-L737)`
   - deps: `State`→`state`
-- **[f]** `fn explain_analyze_gated_without_capability()` _(undocumented)_ `(L691-L706)`
+- **[f]** `fn explain_analyze_gated_without_capability()` _(undocumented)_ `(L740-L755)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action`
-- **[f]** `fn run_all_gated_without_multi_statement_capability()` _(undocumented)_ `(L709-L727)`
+- **[f]** `fn run_all_gated_without_multi_statement_capability()` _(undocumented)_ `(L758-L776)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action` · `Effect`→`effect`
-- **[f]** `fn sql_guards_skipped_without_capability()` _(undocumented)_ `(L730-L748)`
+- **[f]** `fn sql_guards_skipped_without_capability()` _(undocumented)_ `(L779-L797)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action` · `Effect`→`effect` · `Dialog`→`state`
-- **[f]** `fn row_editing_and_fk_jump_gated_without_capability()` _(undocumented)_ `(L751-L762)`
+- **[f]** `fn row_editing_and_fk_jump_gated_without_capability()` _(undocumented)_ `(L800-L811)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action`
-- **[f]** `fn form_builds_redis_connection()` _(undocumented)_ `(L765-L794)`
+- **[f]** `fn form_builds_redis_connection()` _(undocumented)_ `(L814-L843)`
   - deps: `DatabaseConfig`→`config` · `Project`→`config` · `Action`→`action` · `Effect`→`effect`
-- **[f]** `fn redis_db_field_validated_and_driver_row_not_typed()` _(undocumented)_ `(L797-L832)`
+- **[f]** `fn redis_db_field_validated_and_driver_row_not_typed()` _(undocumented)_ `(L846-L881)`
   - deps: `FormDriver`→`state::connections` · `Action`→`action` · `Dialog`→`state`
-- **[f]** `fn mode_of(state: &State, conn: &str) -> crate::mode::DbMode` _(undocumented)_ `(L836-L838)`
+- **[f]** `fn mode_of(state: &State, conn: &str) -> crate::mode::DbMode` _(undocumented)_ `(L885-L887)`
   - deps: `DbMode`→`mode` · `State`→`state`
-- **[f]** `fn set_editor(state: &mut State, sql: &str)` _(undocumented)_ `(L840-L849)`
+- **[f]** `fn set_editor(state: &mut State, sql: &str)` _(undocumented)_ `(L889-L898)`
   - deps: `State`→`state`
-- **[f]** `fn read_only_mode_blocks_writes_and_allows_reads()` _(undocumented)_ `(L852-L873)`
+- **[f]** `fn read_only_mode_blocks_writes_and_allows_reads()` _(undocumented)_ `(L901-L922)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action` · `Effect`→`effect` · `DbMode`→`mode`
-- **[f]** `fn read_only_to_read_write_requires_confirmation()` _(undocumented)_ `(L876-L900)`
+- **[f]** `fn read_only_to_read_write_requires_confirmation()` _(undocumented)_ `(L925-L949)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action` · `Effect`→`effect` · `DbMode`→`mode` · `Dialog`→`state`
-- **[f]** `fn read_only_blocks_row_edit_submit()` _(undocumented)_ `(L903-L961)`
+- **[f]** `fn read_only_blocks_row_edit_submit()` _(undocumented)_ `(L952-L1010)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action` · `Effect`→`effect` · `DbMode`→`mode` · `Dialog`→`state`
-- **[f]** `fn read_only_blocks_row_delete_confirm()` _(undocumented)_ `(L964-L995)`
+- **[f]** `fn read_only_blocks_row_delete_confirm()` _(undocumented)_ `(L1013-L1044)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action` · `DbMode`→`mode` · `Dialog`→`state`
-- **[f]** `fn cancel_query_dismisses_stuck_results_spinner()` _(undocumented)_ `(L998-L1022)`
+- **[f]** `fn cancel_query_dismisses_stuck_results_spinner()` _(undocumented)_ `(L1047-L1071)`
   - deps: `DbCapabilities`→`database::connection` · `Action`→`action`
-- **[f]** `fn redis_read_only_guard_uses_command_whitelist()` _(undocumented)_ `(L1025-L1052)`
+- **[f]** `fn redis_read_only_guard_uses_command_whitelist()` _(undocumented)_ `(L1074-L1101)`
   - deps: `DbCapabilities`→`database::connection` · `QueryLanguage`→`database::language` · `Action`→`action` · `Effect`→`effect` · `DbMode`→`mode`
-- **[f]** `fn project_crud_flow()` _(undocumented)_ `(L1055-L1131)`
+- **[f]** `fn project_crud_flow()` _(undocumented)_ `(L1104-L1180)`
   - deps: `Connections`→`effect` · `Project`→`config` · `TreeRow`→`state::connections` · `Action`→`action` · `Effect`→`effect` · `Screen`→`state` · `Dialog`→`state`
-- **[f]** `fn tree_toggle_collapses_and_hides_connections()` _(undocumented)_ `(L1134-L1184)`
+- **[f]** `fn tree_toggle_collapses_and_hides_connections()` _(undocumented)_ `(L1183-L1233)`
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `PgParams`→`config` · `Project`→`config` · `TreeRow`→`state::connections` · `Action`→`action`
-- **[f]** `fn legacy_config_migrates_to_default_project()` _(undocumented)_ `(L1187-L1206)`
+- **[f]** `fn legacy_config_migrates_to_default_project()` _(undocumented)_ `(L1236-L1255)`
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `PgParams`→`config` · `Config`→`config`
-- **[f]** `fn save_round_trip_keeps_projects_and_drops_legacy()` _(undocumented)_ `(L1209-L1240)`
+- **[f]** `fn save_round_trip_keeps_projects_and_drops_legacy()` _(undocumented)_ `(L1258-L1289)`
   - deps: `ConnectionConfig`→`config` · `DatabaseConfig`→`config` · `PgParams`→`config` · `Project`→`config` · `Config`→`config`
-- **[f]** `fn insert_row_submit_builds_dialect_aware_insert()` _(undocumented)_ `(L1243-L1303)`
+- **[f]** `fn insert_row_submit_builds_dialect_aware_insert()` _(undocumented)_ `(L1292-L1352)`
   - deps: `DbCapabilities`→`database::connection` · `InsertField`→`state` · `Action`→`action` · `Effect`→`effect` · `DbMode`→`mode` · `Dialog`→`state`
-- **[f]** `fn insert_row_submit_without_values_is_refused()` _(undocumented)_ `(L1306-L1338)`
+- **[f]** `fn insert_row_submit_without_values_is_refused()` _(undocumented)_ `(L1355-L1387)`
   - deps: `DbCapabilities`→`database::connection` · `InsertField`→`state` · `Action`→`action` · `DbMode`→`mode` · `Dialog`→`state`
-- **[f]** `fn open_edit_cell_mysql_table_preview_opens_dialog_with_backtick_sql()` _(undocumented)_ `(L1341-L1411)`
+- **[f]** `fn open_edit_cell_mysql_table_preview_opens_dialog_with_backtick_sql()` _(undocumented)_ `(L1390-L1460)`
   - deps: `DbCapabilities`→`database::connection` · `QueryResult`→`database::value` · `SqlDialect`→`database::sqlgen` · `Action`→`action` · `Column`→`database::value` · `Dialog`→`state` · `Value`→`database::value`
 
 ## `crate::update::viewer`
@@ -1816,16 +1822,16 @@ _Project types most often referenced by other items:_
 - `DbResult` ×127 — defined in `crate::database::error`
 - `Value` ×97 — defined in `crate::database::value`
 - `ResultView` ×79 — defined in `crate::database::result_view`
+- `Action` ×64 — defined in `crate::action`
 - `DbError` ×63 — defined in `crate::database::error`
-- `Action` ×62 — defined in `crate::action`
 - `State` ×54 — defined in `crate::state`
 - `Column` ×48 — defined in `crate::database::value`
 - `QueryResult` ×46 — defined in `crate::database::value`
 - `Connection` ×45 — defined in `crate::database::connection`
 - `DbCapabilities` ×43 — defined in `crate::database::connection`
 - `QueryLanguage` ×41 — defined in `crate::database::language`
+- `Effect` ×38 — defined in `crate::effect`
 - `Node` ×36 — defined in `crate::database::node`
-- `Effect` ×36 — defined in `crate::effect`
 - `DbMode` ×31 — defined in `crate::mode`
 - `Focus` ×29 — defined in `crate::state`
 

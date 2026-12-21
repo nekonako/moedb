@@ -264,9 +264,26 @@ fn decode_percent(input: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Extract the `sslmode` query parameter from a database URL. Tolerant on
+/// purpose: it only looks at the query string, no full URI validation, so it
+/// can be called on half-typed URLs too. Used to warn the user that moedb
+/// connects without TLS regardless of the requested mode.
+pub fn url_sslmode(raw: &str) -> Option<String> {
+    let (_, query) = raw.split_once('?')?;
+    for pair in query.split('&') {
+        if let Some((key, value)) = pair.split_once('=') {
+            if key.trim().eq_ignore_ascii_case("sslmode") {
+                return Some(value.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
 /// Parse a PostgreSQL URI (`postgres://` or `postgresql://`) into `PgParams`.
 /// Supports percent-encoded user/password/db, optional port (default 5432),
-/// IPv6 bracketed hosts, and accepts (but ignores) legacy `?sslmode=...`.
+/// IPv6 bracketed hosts, and accepts (but ignores) legacy `?sslmode=...` —
+/// call [`url_sslmode`] to surface the fact that the requested mode is ignored.
 pub fn parse_postgres_url(raw: &str) -> Result<PgParams, String> {
     let trimmed = raw.trim();
     let rest = trimmed
@@ -426,5 +443,22 @@ mod tests {
         assert_eq!(p.host, "::1");
         assert_eq!(p.port, 5432);
         assert_eq!(p.db_name, "testdb");
+    }
+
+    #[test]
+    fn url_sslmode_extracts_the_query_parameter() {
+        assert_eq!(
+            url_sslmode("postgresql://h/db?sslmode=require").as_deref(),
+            Some("require")
+        );
+        assert_eq!(
+            url_sslmode("postgres://h/db?a=1&SslMode=disable&b=2").as_deref(),
+            Some("disable")
+        );
+        assert_eq!(url_sslmode("postgres://h/db"), None);
+        assert_eq!(
+            url_sslmode("mysql://h/db?sslmode=require").as_deref(),
+            Some("require")
+        );
     }
 }

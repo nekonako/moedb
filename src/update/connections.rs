@@ -561,6 +561,13 @@ pub(super) fn handle(state: &mut State, action: Action) -> Option<Vec<Effect>> {
                         } else {
                             format!("Added connection '{name}'")
                         };
+                        // Fold the TLS caveat into the save message: the
+                        // ConfigSaved success notice would otherwise clobber a
+                        // separate notice before it gets read.
+                        let msg = match form.sslmode_note {
+                            Some(mode) => format!("{msg} · sslmode '{mode}' ignored (no TLS)"),
+                            None => msg,
+                        };
                         vec![Effect::SaveConfig {
                             config: state.connections.to_config(),
                             path: state.config_path.clone(),
