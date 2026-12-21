@@ -4,6 +4,8 @@
 /.cache/
 /.config/
 /.npm/
+/Downloads/
+/.unsloth-packages/
 
 /docs/node_modules/
 /docs/.vitepress/dist/
